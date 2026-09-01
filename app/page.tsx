@@ -2,42 +2,41 @@
 
 import { useState } from 'react';
 
-type Scene = 'adopt' | 'planet' | 'ending';
+type Step = 'signal' | 'choice' | 'ending';
+type Ending = 'stay' | 'run';
 
-const endings = {
-  listen: { badge: '柔光结局 · 01', title: '你们听见了星星', text: '猫猫把耳朵贴在地面，安静地陪那颗小星星唱完了歌。它重新亮起，也在你们的飞船上留下一枚温暖的星尘。', keepsake: '获得纪念物：会唱歌的星尘' },
-  play: { badge: '奔跑结局 · 02', title: '你们追上了流星', text: '猫猫一个纵身扑进银色的光里。小星星笑着飞向天空，替你们画出一条从未被记录过的航线。', keepsake: '获得纪念物：流星航线图' },
+const endingData = {
+  stay: { title: '信号恢复', lines: ['米米蜷在那颗暗淡的星星身旁。', '你们什么也没说，只是一起等。', '……滴。', '星星重新亮起，照亮了一条返航航线。'], item: '已记录：微光星尘 × 1' },
+  run: { title: '未知航线', lines: ['米米跳进流星拖出的光带。', '它回头冲你眨了眨眼。', '警告：发现未登记星域。', '飞船正在进入一条从未被命名的航线。'], item: '已记录：失落航线 × 1' },
 };
 
 export default function Home() {
-  const [scene, setScene] = useState<Scene>('adopt');
-  const [chosenEnding, setChosenEnding] = useState<keyof typeof endings>('listen');
-  const choose = (ending: keyof typeof endings) => { setChosenEnding(ending); setScene('ending'); };
-  const story = scene === 'adopt'
-    ? { eyebrow: 'STARCAT · 领养舱', title: '要带我一起出发吗？', speaker: '刚醒来的小猫', dialogue: '我不太会开飞船……但我很会发现星星。' }
-    : scene === 'planet'
-      ? { eyebrow: '第一站 · 微光星', title: '有一颗星星在哭', speaker: '猫猫 · 米米', dialogue: '它说自己忘记了怎么发光。我们要不要陪它一会儿？' }
-      : { eyebrow: endings[chosenEnding].badge, title: endings[chosenEnding].title, speaker: '星际日志', dialogue: endings[chosenEnding].text };
+  const [step, setStep] = useState<Step>('signal');
+  const [ending, setEnding] = useState<Ending>('stay');
+  const select = (next: Ending) => { setEnding(next); setStep('ending'); };
+  const log = step === 'signal'
+    ? ['【接收中】来自微光星的短波信号。', '米米：……你听见了吗？', '米米：有颗星星在哭。它说自己忘记了怎么发光。']
+    : step === 'choice'
+      ? ['【定位完成】微光星位于舷窗外 2.4km。', '米米已经按下了减速按钮。', '它在等你的决定。']
+      : endingData[ending].lines;
 
-  return <main className="game-shell">
-    <div className="grain" /><div className="star-field star-field-one" /><div className="star-field star-field-two" />
-    <section className="phone" aria-label="星际猫猫冒险游戏演示">
-      <div className="art-layer" /><div className="art-wash" />
-      <header className="topbar">
-        <button className="round-button" aria-label="返回" onClick={() => setScene('adopt')}>‹</button>
-        <div className="progress-wrap" aria-label="当前旅程进度"><span>星际日志</span><div className="progress-line"><i style={{ width: scene === 'adopt' ? '16%' : scene === 'planet' ? '49%' : '78%' }} /></div></div>
-        <button className="round-button muted" aria-label="设置">···</button>
-      </header>
-      <div className="chapter-pill">{scene === 'adopt' ? '序章 · 相遇' : scene === 'planet' ? '第一章 · 微光星' : '本次旅程'}</div>
-      <div className="mini-cards" aria-hidden="true"><div><b>✦</b><span>心情</span><strong>好奇</strong></div><div><b>◌</b><span>燃料</span><strong>充足</strong></div></div>
-      <section className="dialogue-card" aria-live="polite">
-        <div className="eyebrow">{story.eyebrow}</div><h1>{story.title}</h1>
-        <div className="speaker-row"><span className="avatar">🐾</span><div><p className="speaker">{story.speaker}</p><p className="dialogue">{story.dialogue}</p></div></div>
-        {scene === 'adopt' && <div className="choices one-choice"><button className="choice primary" onClick={() => setScene('planet')}><span>✦</span> 领养米米，出发</button><p className="hint">每一次选择，都会在星图上留下痕迹</p></div>}
-        {scene === 'planet' && <div className="choices"><button className="choice" onClick={() => choose('listen')}><span className="choice-number">A</span><div><strong>安静地听它唱歌</strong><small>也许陪伴就是最亮的光</small></div></button><button className="choice" onClick={() => choose('play')}><span className="choice-number">B</span><div><strong>邀请它一起追流星</strong><small>跑起来，答案或许在前面</small></div></button></div>}
-        {scene === 'ending' && <div className="choices one-choice"><div className="keepsake">✦ {endings[chosenEnding].keepsake}</div><button className="choice primary" onClick={() => setScene('adopt')}><span>↺</span> 再次启程</button></div>}
+  return <main className="pixel-stage">
+    <aside className="side-copy"><p>STARCAT // PLAYABLE DEMO</p><h1>把选择，<br />交给星光。</h1><span>PIXEL NARRATIVE / 01</span></aside>
+    <section className="device" aria-label="STARCAT 像素风叙事游戏">
+      <div className="scanlines" />
+      <header className="terminal-header"><button onClick={() => setStep('signal')} aria-label="回到开头">‹</button><div><strong>STARCAT</strong><span>通讯记录 / 0038</span></div><button aria-label="更多选项">•••</button></header>
+      <div className="status"><span className="signal-dot" /> LINK ESTABLISHED <i>00:14:22</i></div>
+      <div className="pixel-art" aria-hidden="true"><div className="art-caption">微光星 · 外轨道</div></div>
+      <section className="transcript" aria-live="polite">
+        <p className="time-stamp">- STARDATE 006.14 -</p>
+        {step === 'ending' && <h2>▣ {endingData[ending].title}</h2>}
+        {log.map((line, index) => <p className={`message ${line.includes('米米') ? 'mimi' : ''}`} key={`${step}-${index}`}>{line}</p>)}
+        {step === 'signal' && <button className="continue" onClick={() => setStep('choice')}>[ 回应米米的讯号 ] <span>›</span></button>}
+        {step === 'choice' && <div className="options"><p className="system-line">请选择回复方式：</p><button onClick={() => select('stay')}><b>A</b><span>陪它坐一会儿</span><i>▸</i></button><button onClick={() => select('run')}><b>B</b><span>邀请它去追流星</span><i>▸</i></button></div>}
+        {step === 'ending' && <div className="ending-actions"><p>+ {endingData[ending].item}</p><button className="continue" onClick={() => setStep('signal')}>[ 返回星图 ] <span>›</span></button></div>}
       </section>
+      <footer><span>⊞ 背包</span><span>◈ 星图</span><span>▤ 日志</span></footer>
     </section>
-    <aside className="demo-note"><span>STARCAT / H5 DEMO</span><h2>星际养猫，<br />每次选择都是故事。</h2><p>可试玩的叙事型游戏界面草案<br />点击选项体验分支与结局。</p><div className="legend"><i /> 暖金交互　<i /> 雾紫星球　<i /> 绘本叙事</div></aside>
+    <div className="pixel-key"><span>■</span> 像素宇宙 <span>■</span> 通讯叙事 <span>■</span> 多线结局</div>
   </main>;
 }
