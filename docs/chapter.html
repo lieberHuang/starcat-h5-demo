@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>STARCAT · 章节试玩</title>
+  <link rel="stylesheet" href="./player.css">
+  <script type="module" src="./chapter.js"></script>
+</head>
+<body>
+  <main class="stage">
+    <section class="device chapter-device">
+      <header class="head">
+        <a class="chapter-home" href="./" aria-label="返回 STARCAT 试玩首页">‹</a>
+        <div><strong>STARCAT</strong><span id="chapter-name">章节试玩</span></div>
+      </header>
+      <p class="status"><b class="dot"></b><span id="session-status" role="status">正在接收章节…</span></p>
+      <figure class="art chapter-art" hidden>
+        <img id="scene-image" alt="" hidden>
+        <figcaption class="caption" id="scene-title"></figcaption>
+      </figure>
+      <section class="log chapter-log" id="log" aria-label="通讯记录"></section>
+      <footer><button id="restart" class="chapter-restart" type="button" hidden>重玩本章</button></footer>
+    </section>
+  </main>
+</body>
+</html>
