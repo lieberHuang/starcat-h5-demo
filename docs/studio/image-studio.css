@@ -1,0 +1,47 @@
+.topbar .ai-settings{margin-left:auto;white-space:nowrap;padding:7px 10px;font-size:11px;color:var(--gold)}
+.topbar .local-status{margin-left:0}
+.image-studio{margin-bottom:22px;padding:14px;border:1px solid #e5bd7240;background:#e5bd7205}
+.image-studio .reference-header strong{color:var(--gold)}
+.image-style-summary{font-size:10px;color:var(--dim);line-height:1.7;margin:10px 0 15px}
+.form-field{display:block;font-size:11px;color:#afbfce;margin:0 0 12px}
+.form-field[hidden]{display:none!important}
+.form-field textarea,.form-field select{display:block;width:100%;margin:6px 0 0;padding:9px 10px;background:#0d1723;border:1px solid #354453;color:var(--text);border-radius:2px;line-height:1.65;font-size:12px}
+.form-field textarea{resize:vertical;min-height:66px}
+.form-field textarea:focus,.form-field select:focus{outline:1px solid var(--gold);outline-offset:1px}
+.image-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.image-actions button{font-size:11px;padding:7px 10px;flex:1}
+.preview-content .image-actions .primary{margin:0;width:auto}
+.connection-hint{margin-top:12px;padding:8px 0;border:0;background:none;font-size:11px;color:var(--gold);text-align:left}
+.generation-progress{margin-top:16px;padding:10px 12px;border-left:2px solid var(--gold);color:var(--gold);background:#e5bd7210;font-size:11px;line-height:1.8}
+.versions-title{font-size:11px;font-weight:500;color:var(--mint);margin:19px 0 10px}
+.generated-version{padding:12px 0;border-top:1px solid var(--line)}
+.version-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:var(--dim);margin-bottom:9px}
+.version-heading strong{font-weight:500;color:var(--text)}
+.generated-thumb{display:block;width:100%;padding:0;background:#080e1c;border:1px solid var(--line)}
+.generated-thumb img{display:block;width:100%;max-height:220px;object-fit:contain;image-rendering:pixelated}
+.version-instruction{font-size:11px;line-height:1.7;margin-top:10px;color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere}
+.error-text{color:var(--red);font-size:12px;line-height:1.8}
+.current-art{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:15px;color:var(--mint);font-size:11px}
+.current-art button{font-size:10px;padding:3px 8px}
+.scene-art{display:block;width:100%;height:220px;object-fit:contain;image-rendering:pixelated}
+.scene-art[hidden]{display:none}
+.art-form{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.art-form .form-field{grid-column:1/-1}
+.art-form .form-field:nth-last-child(-n+2){grid-column:auto}
+.palette-preview{display:flex;align-items:center;flex-wrap:wrap;gap:6px;grid-column:1/-1;margin:0 0 14px}
+.palette-swatch{width:26px;height:26px;border:1px solid #ffffff40;box-shadow:2px 2px 0 #0004}
+.palette-preview small{font-size:10px;flex-basis:100%;color:var(--dim);margin-top:4px}
+#modal-content .prompt-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;line-height:1.8}
+.reference-card .reference-remove{margin-right:12px}
+.deepseek-reference{display:flex;align-items:center;gap:8px;min-height:38px;color:#afbfce;font-size:11px}
+.deepseek-reference input{accent-color:var(--gold)}
+.generator-link{display:block;text-align:center;border:1px solid var(--line);border-radius:3px;padding:9px 10px;margin-top:8px;font-size:12px;color:var(--mint)}
+.generator-link:hover{background:#182731;border-color:var(--mint)}
+@media(max-width:600px){
+  .header-actions button,.sidebar button,.tabs button,.image-actions button{min-height:44px}
+  .form-field textarea,.form-field select,#modal-content input,#editor{font-size:16px}
+  .preview-panel{max-height:none}
+}
+@media(max-width:1200px){.top-title{display:none}.topbar{gap:15px}}
+@media(max-width:600px){.topbar .local-status{display:none}.topbar{gap:8px}.topbar .brand{min-width:0}.topbar .ai-settings{font-size:10px}.art-form{display:block}.image-actions{flex-direction:column}.image-actions button{width:100%}.modal-heading h2{font-size:17px}#modal-actions{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}

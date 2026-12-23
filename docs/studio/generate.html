@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https://101.132.38.176; base-uri 'none'; form-action 'none'">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>章节生成 · STARCAT</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./generate.css">
+</head>
+<body>
+  <header class="topbar generation-topbar">
+    <a class="brand" href="./">STARCAT</a>
+    <a class="back-link" href="./">返回章节工作台</a>
+  </header>
+  <main class="generation-page">
+    <header class="generation-heading">
+      <div>
+        <h1>章节生成</h1>
+        <p>用本地 Gemma 4 或 DeepSeek 根据大纲起草章节，也可从现有章节开始改稿。</p>
+      </div>
+      <div class="model-connection">
+        <span id="model-status" role="status">检查 Gemma 4 连接…</span>
+        <div class="model-actions">
+          <button id="model-switch" type="button" aria-label="切换章节生成模型" disabled>模型：本地 Gemma 4</button>
+          <button id="reconnect" type="button" disabled>检查连接</button>
+          <button id="repair-link" type="button" disabled>修复链接</button>
+        </div>
+      </div>
+    </header>
+
+    <section id="outline-panel" class="generation-card outline-panel" aria-labelledby="outline-heading">
+      <div class="outline-header">
+        <div>
+          <h2 id="outline-heading">导入故事大纲</h2>
+          <p class="generation-hint">支持 <code>#### N01 · 降星之夜 `fallen_star`</code> 格式的节点。其他大纲由 DeepSeek 识别。勾选后按原文顺序生成草稿。</p>
+        </div>
+        <button id="pick-outline" type="button" disabled>选择 .md 文件</button>
+        <input id="outline-file" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden>
+      </div>
+      <p id="outline-status" class="generation-hint" role="status"></p>
+      <div id="outline-fields" hidden>
+        <div class="outline-toolbar">
+          <strong id="outline-list-heading">已识别的章节</strong>
+          <div class="outline-actions">
+            <button id="outline-select-all" type="button">全选</button>
+            <button id="clear-outline" type="button">移除大纲</button>
+          </div>
+        </div>
+        <div class="generation-actions">
+          <button id="start-batch" class="primary" type="button" disabled>批量生成并保存</button>
+          <span id="batch-count" class="outline-meta"></span>
+        </div>
+        <div id="story-map" class="story-map" hidden>
+          <div class="story-map-scroll" aria-label="故事分支脑图" tabindex="0">
+            <div id="story-surface" class="story-surface">
+              <canvas id="story-connections" aria-hidden="true"></canvas>
+              <div id="story-nodes"></div>
+            </div>
+          </div>
+          <aside id="story-detail" class="story-detail" aria-label="所选节点详情">
+            <h3 id="story-title"></h3>
+            <p id="story-meta" class="outline-meta"></p>
+            <p id="story-next" class="generation-hint"></p>
+            <div class="generation-actions">
+              <button id="story-generate" class="primary" type="button">生成此节点</button>
+              <button id="story-outlining" type="button">查看大纲</button>
+              <button id="story-add-branch" type="button" hidden>新增分支</button>
+              <button id="story-edit-routes" type="button" hidden>编辑跳转</button>
+              <a id="story-edit" class="back-link" target="_blank" rel="noopener" hidden>编辑草稿</a>
+              <a id="story-art" class="back-link" target="_blank" rel="noopener" hidden>配图</a>
+            </div>
+            <pre id="story-preview" class="story-preview" aria-label="原稿预览"></pre>
+          </aside>
+        </div>
+        <ol id="outline-list" class="outline-list" aria-label="已识别的章节"></ol>
+        <details id="outline-preview">
+          <summary id="outline-preview-title">查看或编辑章节大纲</summary>
+          <label class="sr-only" for="outline-text">选中章节大纲</label>
+          <textarea id="outline-text" rows="8" spellcheck="false"></textarea>
+          <p id="outline-length" class="generation-hint"></p>
+        </details>
+      </div>
+      <div id="batch-panel" class="batch-panel" hidden>
+        <div class="outline-toolbar">
+          <strong>批量生成进度</strong>
+          <button id="stop-batch" type="button" hidden>停止后续章节</button>
+        </div>
+        <p id="batch-status" class="generation-hint" role="status"></p>
+        <ol id="batch-list" class="outline-list" aria-label="逐章生成结果"></ol>
+      </div>
+    </section>
+
+    <div class="generation-layout">
+      <form id="request-form" class="generation-card">
+        <h2>创作要求</h2>
+        <label for="mode">生成方式</label>
+        <select id="mode">
+          <option value="new">起草新章节</option>
+          <option value="existing">基于现有章节改稿</option>
+        </select>
+        <div id="new-fields">
+          <label for="chapter-id">章节编号</label>
+          <input id="chapter-id" placeholder="例如 drift_station" maxlength="48" autocomplete="off" spellcheck="false">
+          <label for="chapter-title">章节名称</label>
+          <input id="chapter-title" placeholder="例如 漂流车站" maxlength="70">
+        </div>
+        <div id="existing-fields" hidden>
+          <label for="source">选择章节</label>
+          <select id="source"></select>
+          <p id="source-status" class="generation-hint"></p>
+        </div>
+        <label for="instruction">故事提纲或修改要求</label>
+        <textarea id="instruction" rows="6" maxlength="2500" required placeholder="猫咪在失重的旧车站发现一枚没有收件人的铃铛。希望有两条路线，分别通往团圆和告别。"></textarea>
+        <div class="generation-actions">
+          <button id="start" class="primary" type="submit" disabled>开始生成</button>
+          <button id="cancel" type="button" hidden>停止生成</button>
+        </div>
+        <p id="job-status" class="generation-hint" role="status">请填写提纲或改稿要求。</p>
+      </form>
+
+      <section class="generation-card result-card">
+        <div class="result-header">
+          <div>
+            <h2>章节原稿</h2>
+            <p class="generation-hint">直接修改 Markdown，或输入新要求继续改稿。</p>
+          </div>
+          <button id="undo" type="button" hidden>恢复上一稿</button>
+        </div>
+        <label class="sr-only" for="result">可编辑的章节原稿</label>
+        <textarea id="result" class="generation-editor" spellcheck="false" placeholder="生成结果会出现在这里。选择现有章节时也可在这里查看、修改原稿。" readonly></textarea>
+        <p id="validation" class="generation-hint" role="status">校验会检查角色、分支跳转和结局积分范围。</p>
+        <ul id="issues" class="generation-issues" hidden></ul>
+        <div class="generation-actions result-actions">
+          <button id="check" type="button" disabled>校验原稿</button>
+          <button id="export-md" type="button" disabled>导出 MD</button>
+          <button id="save-result" class="primary" type="button" disabled>保存为新草稿</button>
+        </div>
+        <a id="open-draft" class="back-link saved-link" href="./" hidden>打开已保存的章节</a>
+        <a id="open-art" class="back-link saved-link" href="./" hidden>打开分幕预览与 AI 画室</a>
+      </section>
+    </div>
+  </main>
+  <dialog id="branch-dialog" aria-labelledby="branch-heading">
+    <div class="modal-heading">
+      <h2 id="branch-heading">新增分支</h2>
+      <button id="branch-close" type="button" aria-label="关闭分支编辑">×</button>
+    </div>
+    <form id="branch-form" class="generation-card branch-form">
+      <div id="branch-source-fields">
+        <label for="branch-inbound">从当前节点进入分支的选项</label>
+        <input id="branch-inbound" maxlength="120" placeholder="例如：去档案室调查">
+        <label for="branch-inbound-score">进入分支的积分</label>
+        <input id="branch-inbound-score" type="number" min="-10000" max="10000" value="0">
+        <label for="branch-markdown">新节点 Markdown</label>
+        <textarea id="branch-markdown" rows="8" spellcheck="false"></textarea>
+        <p class="generation-hint">用四级标题填写编号、标题和英文 ID。在「##### 选项」下按「- 选项文案｜+1」填写，最后一段留给选项。</p>
+        <button id="branch-parse" type="button">读取选项</button>
+      </div>
+      <div id="branch-config" hidden>
+        <h3 id="branch-options-heading">选项跳转</h3>
+        <div id="branch-routes"></div>
+        <button id="branch-add-option" type="button">添加选项</button>
+      </div>
+      <p id="branch-error" class="generation-hint" role="status"></p>
+      <div class="generation-actions">
+        <button id="branch-save" type="submit" class="primary" disabled>保存分支</button>
+        <button id="branch-cancel" type="button">取消</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="./generate.js"></script>
+</body>
+</html>
