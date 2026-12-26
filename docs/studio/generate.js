@@ -314,7 +314,7 @@ function renderStoryMap() {
   if (!storyGraph) return;
   const nodes = new Map([...imported,...storyGraph.terminals].map(node => [node.nodeKey || node.id,node]));
   const entryId = imported[0]?.nodeKey;
-  const rows = placeStoryNodes([...nodes.keys()],storyGraph.edges.filter(edge=>edge.to!==entryId));
+  const rows = placeStoryNodes([...nodes.keys()],storyGraph.edges);
   for (const row of rows) {
     const lane = document.createElement('div');
     lane.className = 'story-rank';

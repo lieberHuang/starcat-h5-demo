@@ -55,3 +55,7 @@
 .audit-diff{border:1px solid var(--line);padding:10px 12px;margin:10px 0}
 .audit-diff summary{color:var(--gold);cursor:pointer;overflow-wrap:anywhere}
 .header-actions>div{flex-wrap:wrap;justify-content:flex-end}
+.workspace-actions{min-width:0;display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+.workspace-actions .header-actions{min-width:0;flex-shrink:1}
+#play-planet-header{color:var(--mint);border-color:#92cfc059;font-size:12px;white-space:nowrap}
+@media(max-width:1200px){.workspace-actions{width:100%}}

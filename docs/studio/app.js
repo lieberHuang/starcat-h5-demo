@@ -34,7 +34,8 @@ function status() {
   $('play-chapter').disabled=state.busy || dirty() || !state.result?.ok;
   $('new-planet').disabled=state.busy || !state.token;
   $('attach-chapter').disabled=state.busy || !(availableChapters().length || selectedPlanet?.hasOutline && selectedPlanet.chapters.length);
-  $('play-planet').disabled=state.busy || !(selectedPlanet?.hasOutline || selectedPlanet?.chapters.length);
+  $('play-planet-header').hidden=!selectedPlanet;
+  $('play-planet-header').disabled=$('play-planet').disabled=state.busy || !(selectedPlanet?.hasOutline || selectedPlanet?.chapters.length);
   $('planet-roles').disabled=state.busy || !selectedPlanet;
   $('planet-audit').disabled=state.busy || !selectedPlanet;
   const repair=$('repair-chapter');
@@ -676,7 +677,7 @@ $('new-planet').onclick=()=>dirty()
 $('attach-chapter').onclick=()=>guarded(attachChapter);
 $('planet-roles').onclick=()=>guarded(openRoleCards);
 $('planet-audit').onclick=()=>guarded(openPlanetAudit);
-$('play-planet').onclick=()=>{
+$('play-planet-header').onclick=$('play-planet').onclick=()=>{
   if(dirty()){toast('请先保存当前章节。',true);return;}
   openPlaytest('./api/planets/'+encodeURIComponent(selectedPlanet.id)+'/playtest',toast);
 };

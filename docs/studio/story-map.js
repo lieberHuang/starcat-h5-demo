@@ -3,7 +3,7 @@ export function placeStoryNodes(ids, edges) {
   const parents = new Map(ids.map(id => [id,0]));
   const outgoing = new Map(ids.map(id => [id,[]]));
   for (const {from,to} of edges) {
-    if (!ranks.has(from) || !ranks.has(to)) continue;
+    if (to === ids[0] || !ranks.has(from) || !ranks.has(to)) continue;
     parents.set(to,parents.get(to)+1);
     outgoing.get(from).push(to);
   }
