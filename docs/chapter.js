@@ -13,6 +13,7 @@ let current;
 let planet;
 let chapterId;
 let planetScore=0;
+let nextChapterTimer;
 
 function choiceButton(text,action) {
   const button = document.createElement('button');
@@ -32,6 +33,8 @@ function enterChapter(id) {
 }
 
 function render(id) {
+  clearTimeout(nextChapterTimer);
+  nextChapterTimer=undefined;
   const node = chapter.nodes[id];
   if (!node) {
     status.textContent = '这一幕无法载入';
@@ -82,26 +85,37 @@ function render(id) {
   }
   if (ending && planet) {
     const routes = planet.routes[chapterId] || [];
-    for (const route of routes) choiceButton(route.label,()=>{
-      planetScore += route.score || 0;
-      if (route.next) enterChapter(route.next);
-      else {
-        if (route.endings?.length) {
-          const ending=route.endings.find(item=>Number.isInteger(item.min) && Number.isInteger(item.max) &&
-            planetScore>=item.min && planetScore<=item.max);
-          if (ending) {finishPlanet(ending.title);return;}
-          status.textContent='星球结局';
-          log.replaceChildren();
-          for (const item of route.endings) choiceButton(item.title,()=>finishPlanet(item.title));
-          return;
-        }
-        finishPlanet(route.ending);
-      }
-      log.focus({preventScroll:true});
-    });
-    if (!routes.length) status.textContent='星球试玩结束';
+    const [route] = routes;
+    if (routes.length === 1 && route.next) {
+      status.textContent='本章结束，即将进入「'+planet.chapters[route.next].title+'」';
+      const advance = () => {
+        if (nextChapterTimer === undefined) return;
+        followRoute(route);
+      };
+      nextChapterTimer=setTimeout(advance,2500);
+      choiceButton('立即进入下一章',advance);
+    } else {
+      for (const option of routes) choiceButton(option.label,()=>followRoute(option));
+      if (!routes.length) status.textContent='星球试玩结束';
+    }
   }
   log.scrollTop = 0;
+}
+
+function followRoute(route) {
+  planetScore += route.score || 0;
+  if (route.next) enterChapter(route.next);
+  else if (route.endings?.length) {
+    const ending=route.endings.find(item=>Number.isInteger(item.min) && Number.isInteger(item.max) &&
+      planetScore>=item.min && planetScore<=item.max);
+    if (ending) finishPlanet(ending.title);
+    else {
+      status.textContent='星球结局';
+      log.replaceChildren();
+      for (const item of route.endings) choiceButton(item.title,()=>finishPlanet(item.title));
+    }
+  } else finishPlanet(route.ending);
+  log.focus({preventScroll:true});
 }
 
 function finishPlanet(ending) {
