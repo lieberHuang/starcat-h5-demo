@@ -1,6 +1,7 @@
 import {studioFetch} from './studio-connection.js';
 
 const playerUrl = new URL('https://lieberhuang.github.io/starcat-h5-demo/chapter.html');
+playerUrl.searchParams.set('v','chapter-transition');
 export function openPlaytest(endpoint, report) {
   const player = window.open(playerUrl.href,'_blank');
   if (!player) {
