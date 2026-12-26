@@ -40,4 +40,18 @@
 .repair-after{background:#92cfc017;color:#a7e2cf}
 .repair-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:14px}
 #repair-chapter{margin-top:10px}
+.planet-audit{width:min(800px,calc(100vw - 32px))}
+.audit-section{margin:0 0 14px;padding:12px;border:1px solid var(--line);background:var(--surface)}
+.audit-section h3{font-size:14px;margin-bottom:6px}
+.audit-section .callout{margin-bottom:0}
+.audit-count{color:var(--mint);font-size:12px}
+.audit-issues{margin:8px 0 0;overflow-wrap:anywhere;font-size:12px}
+.audit-issues li+li{margin-top:6px}
+.audit-error{color:var(--red)}
+.audit-focus{display:block;width:100%;margin-top:5px;padding:8px;color:var(--text);background:var(--bg);border:1px solid var(--line);resize:vertical}
+.audit-summary{margin-bottom:12px}
+.audit-status{font-size:12px;margin-top:10px}
+.audit-status:empty{display:none}
+.audit-diff{border:1px solid var(--line);padding:10px 12px;margin:10px 0}
+.audit-diff summary{color:var(--gold);cursor:pointer;overflow-wrap:anywhere}
 .header-actions>div{flex-wrap:wrap;justify-content:flex-end}

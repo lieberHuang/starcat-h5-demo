@@ -1035,6 +1035,8 @@ try {
     message('planet-context',planet.title);
     $('planet-roles-link').href=workspaceLink('view=roles');
     $('planet-roles-link').hidden=false;
+    $('planet-audit-link').href=workspaceLink('view=audit');
+    $('planet-audit-link').hidden=false;
   }
   for (const chapter of chapters.planets) reservedIds.add(chapter.id);
   for (const chapter of chapters.drafts) {
