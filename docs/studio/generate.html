@@ -19,6 +19,7 @@
       <div>
         <h1>章节生成</h1>
         <p id="planet-context" hidden></p>
+        <a id="planet-roles-link" class="back-link" target="_blank" rel="opener" hidden>查看星球角色卡 ↗</a>
         <p>用本地 Gemma 4 或 DeepSeek 根据大纲起草章节，也可从现有章节开始改稿。</p>
       </div>
       <div class="model-connection">
@@ -136,6 +137,7 @@
         <ul id="issues" class="generation-issues" hidden></ul>
         <div class="generation-actions result-actions">
           <button id="check" type="button" disabled>校验原稿</button>
+          <button id="repair-result" type="button" hidden>DeepSeek 修复</button>
           <button id="export-md" type="button" disabled>导出 MD</button>
           <button id="save-result" class="primary" type="button" disabled>保存为新草稿</button>
         </div>

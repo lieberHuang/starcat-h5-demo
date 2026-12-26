@@ -18,4 +18,26 @@
 #planet-tools,#chapter-tools{margin:12px 0}
 #planet-tools .full,#chapter-tools .full{margin-top:6px}
 #planet-tools[hidden],#chapter-tools[hidden],#chapter-metrics[hidden],#chapter-editor[hidden],#chapter-actions[hidden]{display:none}
+
+.role-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px}
+.role-card{background:#101722;border:1px solid var(--line);border-top:2px solid var(--mint);padding:13px;overflow-wrap:anywhere}
+.role-card h3{font-size:15px;color:var(--text)}
+.role-card dl{margin:10px 0}
+.role-card dt{margin-top:6px;color:var(--mint);font-size:11px}
+.role-card dd{margin:2px 0 0}
+#modal-content .role-identity{margin:5px 0;color:var(--gold)}
+#modal-content .role-source{margin:10px 0 0;color:var(--dim);font-size:11px}
+#modal-content .role-progress:empty{display:none}
+.role-progress{margin-top:12px}
+.repair-review{width:min(680px,calc(100vw - 32px))}
+.repair-review h2{font-size:20px;margin-bottom:12px}
+.repair-content{max-height:60vh;overflow:auto}
+.repair-content .callout{margin:12px 0}
+.repair-content ul{padding-left:24px}
+.repair-change{padding:10px 0;border-top:1px solid var(--line);font-size:12px}
+.repair-change pre{margin:5px 0;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 var(--mono)}
+.repair-before{background:#ef9b9615;color:#ffc4be}
+.repair-after{background:#92cfc017;color:#a7e2cf}
+.repair-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:14px}
+#repair-chapter{margin-top:10px}
 .header-actions>div{flex-wrap:wrap;justify-content:flex-end}

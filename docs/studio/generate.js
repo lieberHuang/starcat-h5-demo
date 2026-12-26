@@ -2,9 +2,11 @@ import {placeStoryNodes,connectStoryMap} from './story-map.js';
 import {parseBranchNode,replaceStoryRoutes,settlement} from './story-branches.js';
 import {studioFetch,addStudioLogout,hosted} from './studio-connection.js';
 import {openPlaytest} from './open-playtest.js';
+import {reviewRepair} from './repair-review.js';
 const $ = id => document.getElementById(id);
 let token = '';
 let modelReady = false;
+let canRepair = false;
 const providerKey = 'starcat.chapterProvider.' + location.pathname;
 let provider = localStorage.getItem(providerKey) === 'deepseek' ? 'deepseek' : 'gemma';
 const providerLabel = () => provider === 'deepseek' ? 'DeepSeek' : '本地 Gemma 4';
@@ -107,6 +109,7 @@ function update() {
   $('undo').hidden = previous === null;
   $('undo').disabled = busy;
   $('check').disabled = busy || !hasText;
+  $('repair-result').disabled = busy || !hasText || !canRepair;
   $('export-md').disabled = !hasText;
   $('save-result').disabled = busy || !hasText || exists && !loaded;
   $('save-result').textContent = exists ? '保存为当前章节草稿' : '保存为新草稿';
@@ -115,6 +118,7 @@ function update() {
 function clearIssues(text = '校验会检查角色、分支跳转和结局积分范围。') {
   $('issues').replaceChildren();
   $('issues').hidden = true;
+  $('repair-result').hidden = true;
   message('validation', text);
 }
 
@@ -127,6 +131,7 @@ function showIssues(result) {
     return item;
   }));
   $('issues').hidden = !items.length;
+  $('repair-result').hidden = !items.length;
   message('validation', result.ok ? '章节校验通过。' : '原稿需要修改，请检查下面的提示。', !result.ok);
 }
 
@@ -415,7 +420,8 @@ async function saveStoryMap() {
     includesPreface:Boolean(prefix && markdown.startsWith(prefix)),
     markdown:prefix && markdown.startsWith(prefix) ? markdown.slice(prefix.length) : markdown
   }));
-  const result = {method:'nodes',split:chapters.length > 1,chapters,preface:outlinePreface,graph:storyGraph};
+  const result = {method:'nodes',split:chapters.length > 1,chapters,preface:outlinePreface,
+    supplement:planet?.outline?.result.supplement,graph:storyGraph};
   if (planet) {
     planet=await api('planets/'+planet.id+'/outline',{outline:{filename:storyFilename,result},revision:planet.outline?.revision},'PUT');
     return true;
@@ -723,10 +729,11 @@ $('clear-outline').onclick = async () => {
 };
 
 async function validate() {
-  const result = await api('preview', { markdown:$('result').value });
-  if (result.document?.id !== targetId()) {
-    result.ok = false;
-    result.errors.push({ line:1, message:`请将原稿的章节编号设为 ${targetId() || '左侧填写的编号'}。` });
+  const expectedId=targetId() || '';
+  const result = await api('preview', {markdown:$('result').value,expectedId});
+  if(!expectedId){
+    result.ok=false;
+    result.errors.push({line:1,message:'请先在左侧填写章节编号。'});
   }
   showIssues(result);
   return result.ok;
@@ -935,6 +942,20 @@ $('cancel').onclick = async () => {
 };
 
 $('check').onclick = () => guarded(validate);
+$('repair-result').onclick = () => guarded(async () => {
+  const markdown=$('result').value;
+  const expectedId=targetId() || '';
+  message('job-status','DeepSeek 正在检查原稿并生成修复建议…');
+  const result=await api('chapter-repair',{markdown,expectedId});
+  message('job-status','修复建议已返回。');
+  reviewRepair(result,()=>guarded(async()=>{
+    if ($('result').value !== markdown || (targetId() || '') !== expectedId) throw new Error('原稿已更新，请重新校验并生成建议。');
+    previous=markdown;
+    setResult(result.markdown);
+    await validate();
+    message('job-status','已应用修复建议，可继续编辑或保存草稿。');
+  }));
+});
 $('save-result').onclick = () => guarded(async () => {
   if (!await validate()) return;
   const existsBeforeSave = Boolean(loaded);
@@ -1002,12 +1023,18 @@ window.addEventListener('beforeunload', event => {
 try {
   const [session, chapters] = await Promise.all([api('session'),api('chapters')]);
   token = session.token;
+  api('chapter-generation/status?provider=deepseek').then(status=>{
+    canRepair=status.ready;
+    update();
+  }).catch(()=>{});
   addStudioLogout(document.querySelector('.topbar'));
   if (planetId) {
     planet=await api('planets/'+encodeURIComponent(planetId));
     $('studio-back').href=workspaceLink();
     $('planet-context').hidden=false;
     message('planet-context',planet.title);
+    $('planet-roles-link').href=workspaceLink('view=roles');
+    $('planet-roles-link').hidden=false;
   }
   for (const chapter of chapters.planets) reservedIds.add(chapter.id);
   for (const chapter of chapters.drafts) {

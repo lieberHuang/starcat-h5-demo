@@ -1,6 +1,7 @@
 import {artDefaults,artFields,artPresets,imageSizes,imageQualities,writeArt,writeSceneImage} from './art.mjs';
 import {studioFetch,addStudioLogout,generationPage,setStudioImage} from './studio-connection.js';
 import {openPlaytest} from './open-playtest.js';
+import {reviewRepair} from './repair-review.js';
 const $ = id => document.getElementById(id);
 const state = { cloud:false, token:'',template:'',draft:null,list:{drafts:[],planets:[]},result:null,tab:'scene',scene:'',play:null,busy:false,validation:0,imageStatus:{configured:false,models:[],active:null},jobs:[],imageInputs:new Map() };
 let planets = [];
@@ -33,6 +34,9 @@ function status() {
   $('new-planet').disabled=state.busy || !state.token;
   $('attach-chapter').disabled=state.busy || !(availableChapters().length || selectedPlanet?.hasOutline && selectedPlanet.chapters.length);
   $('play-planet').disabled=state.busy || !selectedPlanet?.chapters.length;
+  $('planet-roles').disabled=state.busy || !selectedPlanet;
+  const repair=$('repair-chapter');
+  if(repair) repair.disabled=state.busy || !state.result || !state.imageStatus.assistant?.configured;
   for(const id of ['new','import'])$(id).disabled=state.busy;
   $('editor').readOnly=!state.draft || state.busy;
   document.querySelectorAll('[data-reference-action], #preview select').forEach(control=>control.disabled=state.busy||control.dataset.referenceFull==='true');
@@ -149,7 +153,7 @@ async function validate() {
   clearTimeout(previewTimer);
   const generation=++state.validation, markdown=$('editor').value;
   if(!state.draft)return;
-  const result=await api('./api/preview',{markdown});
+  const result=await api('./api/preview',{markdown,expectedId:state.draft.id});
   if(generation!==state.validation || markdown!==$('editor').value)return;
   state.result=result;
   const d=result.document;
@@ -309,6 +313,13 @@ function renderChecks(box,r) {
   const summary=el('div','callout'+(r.ok?'':' error'));
   summary.append(el('strong','',r.ok?'剧情结构与积分检查通过':'发布前，请先修正这些问题。'));
   if(r.ok)summary.append(el('p','',`${r.analysis.routes} 条选择路线 · ${r.analysis.scores.length} 种可达积分 · 每条路线均有唯一结局。`));
+  if(r.errors.length || r.warnings.length) {
+    const fix=button('DeepSeek 修复',()=>guarded(repairCurrentChapter));
+    fix.id='repair-chapter';
+    fix.disabled=state.busy || !state.imageStatus.assistant?.configured;
+    summary.append(fix);
+    if(!state.imageStatus.assistant?.configured)summary.append(el('p','','后台需配置 DeepSeek 才能生成修复建议。'));
+  }
   box.append(summary);
   for(const issue of r.errors)box.append(button('第 '+issue.line+' 行 · '+issue.message,()=>jumpLine(issue.line),'issue'));
   for(const issue of r.warnings)box.append(button('提醒 / 第 '+issue.line+' 行 · '+issue.message,()=>jumpLine(issue.line),'issue warning'));
@@ -317,6 +328,63 @@ function renderChecks(box,r) {
     row.append(head,el('p','',e.scores.length?'可达积分：'+e.scores.join(' / '):'当前没有可达路线'));box.append(row);
   }
   box.append(el('p','caption','检查范围：编号、角色、场景跳转、循环、不可达场景、结局重叠，以及所有可达最终分数的结局覆盖。前置章节依赖会在发布时检查。'));
+}
+async function repairCurrentChapter() {
+  const markdown=$('editor').value;
+  const expectedId=state.draft.id;
+  toast('DeepSeek 正在检查原稿并生成修复建议…');
+  const result=await api('./api/chapter-repair',{markdown,expectedId});
+  reviewRepair(result,()=>guarded(async()=>{
+    if(state.draft?.id!==expectedId || $('editor').value!==markdown) throw new Error('原稿已更新，请重新校验并生成建议。');
+    $('editor').value=result.markdown;
+    state.play=null;
+    await validate();
+    toast('已应用修复建议，确认后可保存草稿。');
+  }));
+}
+function renderRoleCards(planet,route,result) {
+  const nodes=[];
+  const description=!result.hasSources ? '先导入星球大纲或保存章节，再解析角色。' :
+    result.stale ? '大纲或章节已更新，重新解析可刷新角色卡。' :
+    result.generatedAt ? (result.cards.length ? '已保存 '+result.cards.length+' 张角色卡。' : '这份资料里没有识别到可建立角色卡的人物。') :
+    '使用 DeepSeek 从该星球已保存的任务、大纲和章节提取角色。';
+  nodes.push(el('p','',description));
+  if(!result.configured) nodes.push(el('p','error-text','后台需配置 DeepSeek 才能解析角色。'));
+  const cards=el('div','role-cards');
+  for (const card of result.cards) {
+    const item=el('article','role-card');
+    item.append(el('h3','',card.name));
+    if(card.role)item.append(el('p','role-identity',card.role));
+    const details=el('dl','');
+    for(const [label,value] of [['外貌与性格',card.profile],['动机',card.motivation],['关系',card.relationships]]) {
+      if(value)details.append(el('dt','',label),el('dd','',value));
+    }
+    if(details.childElementCount)item.append(details);
+    item.append(el('p','role-source','出现于 '+card.sources.map(source=>source.title).join('、')));
+    cards.append(item);
+  }
+  if(result.cards.length) nodes.push(cards);
+  const extract=button(result.generatedAt?'重新解析角色':'解析角色卡',()=>guarded(async()=>{
+    extract.disabled=true;
+    progress.textContent='DeepSeek 正在阅读这个星球的资料…';
+    try {
+      const updated=await api(route,{});
+      if($('modal').open)renderRoleCards(planet,route,updated);
+    } catch (error) {
+      progress.textContent=error.message;
+      extract.disabled=false;
+    }
+  }),'primary');
+  extract.disabled=!result.configured || !result.hasSources;
+  const progress=el('p','role-progress','');
+  progress.setAttribute('role','status');
+  nodes.push(progress);
+  modal(planet.title+' · 角色卡',nodes,[button('关闭',()=>$('modal').close()),extract]);
+}
+async function openRoleCards() {
+  const planet=selectedPlanet;
+  const route='./api/planets/'+planet.id+'/roles';
+  renderRoleCards(planet,route,await api(route));
 }
 function setTab(tab) {state.tab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));renderPreview();}
 async function save() {state.draft=await api('./api/drafts/'+state.draft.id,{markdown:$('editor').value,revision:state.draft.revision},'PUT');await list();await validate();toast('草稿已保存。');}
@@ -589,6 +657,7 @@ $('new-planet').onclick=()=>dirty()
   ? confirmAction('创建新星球？','当前章节有未保存的编辑。',newPlanet,'继续创建')
   : newPlanet();
 $('attach-chapter').onclick=()=>guarded(attachChapter);
+$('planet-roles').onclick=()=>guarded(openRoleCards);
 $('play-planet').onclick=()=>{
   if(dirty()){toast('请先保存当前章节。',true);return;}
   openPlaytest('./api/planets/'+encodeURIComponent(selectedPlanet.id)+'/playtest',toast);
@@ -655,6 +724,7 @@ try {
   const owner=planets.find(planet=>planet.chapters.some(chapter=>chapter.id===requested));
   const initial=owner?.id || params.get('planet') || (requested?'legacy':'');
   await enterPlanet(initial,requested);
+  if(params.get('view')==='roles' && selectedPlanet) await guarded(openRoleCards);
   if(state.draft){
     if(params.get('view')==='art'){
       const studio=$('preview').querySelector('.image-studio');
