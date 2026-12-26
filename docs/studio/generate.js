@@ -76,6 +76,8 @@ function update() {
   if (!available.length) $('outline-select-all').disabled = true;
   $('start-batch').disabled = !token || !modelReady || busy || batchActive || Boolean(connectionAction) || !selected;
   const focused = imported.find(chapter => chapter.nodeKey === storyFocus);
+  $('story-play-planet').hidden = !planet || !storyGraph;
+  $('story-play-planet').disabled = busy || batchActive;
   $('story-generate').hidden = !focused || Boolean(focused.draftId);
   $('story-generate').disabled = !token || !modelReady || busy || batchActive || Boolean(connectionAction);
   $('story-outlining').hidden = !focused;
@@ -311,7 +313,8 @@ function renderStoryMap() {
   $('outline-list-heading').textContent = storyGraph ? '故事分支脑图' : '已识别的章节';
   if (!storyGraph) return;
   const nodes = new Map([...imported,...storyGraph.terminals].map(node => [node.nodeKey || node.id,node]));
-  const rows = placeStoryNodes([...nodes.keys()],storyGraph.edges);
+  const entryId = imported[0]?.nodeKey;
+  const rows = placeStoryNodes([...nodes.keys()],storyGraph.edges.filter(edge=>edge.to!==entryId));
   for (const row of rows) {
     const lane = document.createElement('div');
     lane.className = 'story-rank';
@@ -324,7 +327,7 @@ function renderStoryMap() {
       top.className = 'story-card-top';
       const code = document.createElement('small');
       code.className = 'outline-meta';
-      code.textContent = entry.code || (entry.kind === 'ending' ? '结局' : '结算');
+      code.textContent = entry.code ? entry.code+(id===entryId?' · 试玩入口':'') : entry.kind === 'ending' ? '结局' : '结算';
       top.append(code);
       if (entry.nodeKey) {
         const check = document.createElement('input');
@@ -601,6 +604,8 @@ function confirmOutlineSwitch() {
 }
 
 $('pick-outline').onclick = () => $('outline-file').click();
+$('story-play-planet').onclick = () => openPlaytest('./api/planets/'+encodeURIComponent(planet.id)+'/playtest',
+  (text,error)=>message('outline-status',text,error));
 function showImportedOutline(result, filename) {
   imported = result.chapters.map((chapter,index) => ({
     ...chapter,id:chapter.draftIdSuggestion || chapter.id || 'outline_'+(index+1),nodeKey:chapter.code ? chapter.id : '',

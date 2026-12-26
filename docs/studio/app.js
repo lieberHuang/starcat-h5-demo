@@ -34,7 +34,7 @@ function status() {
   $('play-chapter').disabled=state.busy || dirty() || !state.result?.ok;
   $('new-planet').disabled=state.busy || !state.token;
   $('attach-chapter').disabled=state.busy || !(availableChapters().length || selectedPlanet?.hasOutline && selectedPlanet.chapters.length);
-  $('play-planet').disabled=state.busy || !selectedPlanet?.chapters.length;
+  $('play-planet').disabled=state.busy || !(selectedPlanet?.hasOutline || selectedPlanet?.chapters.length);
   $('planet-roles').disabled=state.busy || !selectedPlanet;
   $('planet-audit').disabled=state.busy || !selectedPlanet;
   const repair=$('repair-chapter');
