@@ -1,6 +1,7 @@
 import {placeStoryNodes,connectStoryMap} from './story-map.js';
 import {parseBranchNode,replaceStoryRoutes,settlement} from './story-branches.js';
 import {studioFetch,addStudioLogout,hosted} from './studio-connection.js';
+import {openPlaytest} from './open-playtest.js';
 const $ = id => document.getElementById(id);
 let token = '';
 let modelReady = false;
@@ -35,6 +36,9 @@ const storyStates = {queued:'排队中',running:'生成中',saved:'已保存',fa
 const storyImportKey = 'starcat.storyMap.' + location.pathname;
 const storyProgressKey = storyImportKey + '.progress';
 const reservedIds = new Set();
+const planetId = new URLSearchParams(location.search).get('planet') || '';
+let planet;
+const workspaceLink = (query='') => './?'+[planetId && 'planet='+encodeURIComponent(planetId),query].filter(Boolean).join('&');
 
 async function api(route, body, method = 'POST') {
   const options = body === undefined ? {} : {
@@ -94,7 +98,7 @@ function update() {
   $('repair-link').hidden = provider !== 'gemma';
   $('repair-link').disabled = !token || busy || batchActive || Boolean(connectionAction);
   $('start').textContent = hasText ? '按要求改稿' : '开始生成';
-  if (loaded) $('open-draft').href = './?chapter=' + encodeURIComponent(loaded.id);
+  if (loaded) $('open-draft').href = workspaceLink('chapter=' + encodeURIComponent(loaded.id));
   $('open-draft').hidden = !loaded || $('result').value !== baseline;
   $('open-art').href = $('open-draft').href + '&view=art';
   $('open-art').hidden = $('open-draft').hidden;
@@ -366,9 +370,11 @@ function refreshStoryMap() {
   message('story-next',next.length ? '后续 · '+next.join(' / ') : '');
   for (const [id,suffix] of [['story-edit',''],['story-art','&view=art']]) {
     $(id).hidden = !entry.draftId;
-    if (entry.draftId) $(id).href = './?chapter='+encodeURIComponent(entry.draftId)+suffix;
+    if (entry.draftId) $(id).href = workspaceLink('chapter='+encodeURIComponent(entry.draftId)+suffix);
     if (hosted) $(id).target = '_self';
   }
+  $('story-play').hidden=!entry.draftId;
+  $('story-play').onclick=()=>openPlaytest('./api/draft-playtest/'+encodeURIComponent(entry.draftId),(text,error)=>message('outline-status',text,error));
   const draft = draftPreviews.get(entry.draftId);
   const prefix = outlinePreface ? outlinePreface+'\n\n' : '';
   const outline = entry.markdown?.startsWith(prefix) ? entry.markdown.slice(prefix.length) : entry.markdown;
@@ -396,11 +402,12 @@ function refreshStoryMap() {
 }
 
 function saveStoryProgress() {
+  if (planet) return;
   const saved = imported.filter(chapter => chapter.draftId).map(({nodeKey,draftId,needsReview}) => ({nodeKey,draftId,needsReview}));
   try { localStorage.setItem(storyProgressKey,JSON.stringify(saved)); } catch {}
 }
 
-function saveStoryMap() {
+async function saveStoryMap() {
   const prefix = outlinePreface ? outlinePreface+'\n\n' : '';
   const chapters = imported.map(({nodeKey,code,title,id,line,markdown,manual,instruction}) => ({
     code,title,id:nodeKey,line,manual,instruction,
@@ -409,6 +416,10 @@ function saveStoryMap() {
     markdown:prefix && markdown.startsWith(prefix) ? markdown.slice(prefix.length) : markdown
   }));
   const result = {method:'nodes',split:chapters.length > 1,chapters,preface:outlinePreface,graph:storyGraph};
+  if (planet) {
+    planet=await api('planets/'+planet.id+'/outline',{outline:{filename:storyFilename,result},revision:planet.outline?.revision},'PUT');
+    return true;
+  }
   try {
     localStorage.setItem(storyImportKey,JSON.stringify({filename:storyFilename,result}));
     return true;
@@ -504,14 +515,18 @@ $('branch-parse').onclick = () => {
     message('branch-error',error.message,true);
   }
 };
-$('branch-form').onsubmit = event => {
+$('branch-form').onsubmit = async event => {
   event.preventDefault();
   if ($('branch-save').disabled) return;
   const {source,creating,node} = branchEditor;
+  const previousGraph=storyGraph;
+  const previousFocus=storyFocus;
+  const previousCount=imported.length;
   const choices = [...$('branch-routes').children].map(row => {
     const [label,score,to] = row.querySelectorAll('input,select');
     return {label:label.value,score:score.valueAsNumber,to:to.value};
   });
+  $('branch-save').disabled=true;
   try {
     if (creating && !choices.length) throw new Error('新节点至少要有一个选项。');
     const changes = new Map([[source.nodeKey,choices]]);
@@ -534,14 +549,19 @@ $('branch-form').onsubmit = event => {
       imported.push({code,title,id,markdown,line,nodeKey:id,manual:true,selected:false});
       storyFocus = id;
     }
-    const saved = saveStoryMap();
+    const saved = await saveStoryMap();
     $('branch-dialog').close();
     renderStoryMap();
     update();
     message('outline-status',saved ? (creating ? '新分支已保存到脑图。' : '选项跳转已保存到脑图。') : '已更新当前脑图。浏览器存储不可用，刷新会丢失本次改动。',!saved);
     $('story-nodes').querySelector(`[data-story-node="${storyFocus}"] .story-card-title`)?.focus();
   } catch (error) {
+    storyGraph=previousGraph;
+    storyFocus=previousFocus;
+    imported.length=previousCount;
     message('branch-error',error.message,true);
+  } finally {
+    $('branch-save').disabled=false;
   }
 };
 
@@ -581,6 +601,12 @@ function showImportedOutline(result, filename) {
     selected:!result.graph
   }));
   storyGraph = result.graph || null;
+  if (planet) {
+    for (const node of imported) {
+      const attached=planet.chapters.find(chapter=>chapter.nodeKey===node.nodeKey);
+      if (attached) Object.assign(node,{draftId:attached.id,batchStatus:'saved'});
+    }
+  }
   storyFilename = filename;
   storyFocus = imported[0]?.nodeKey || '';
   outlinePreface = result.preface || '';
@@ -599,14 +625,32 @@ async function importOutline(readOutline) {
   try {
     const {markdown,filename} = await readOutline();
     const result = await api('outline/parse',{ markdown,filename });
+    if (planet && !result.graph) {
+      result.chapters=result.chapters.map((chapter,index)=>({
+        ...chapter,code:'N'+String(index+1).padStart(2,'0'),
+        id:'outline_'+(index+1)+(chapter.id ? '_'+chapter.id.slice(0,32) : '')
+      }));
+      result.graph={edges:result.chapters.slice(0,-1).map((chapter,index)=>({
+        from:chapter.id,to:result.chapters[index+1].id,label:''
+      })),terminals:[]};
+    }
+    if (planet) {
+      const prefix=result.preface ? result.preface+'\n\n' : '';
+      const outline={filename,result:{...result,chapters:result.chapters.map(chapter=>({
+        ...chapter,includesPreface:Boolean(prefix && chapter.markdown.startsWith(prefix)),
+        markdown:prefix && chapter.markdown.startsWith(prefix) ? chapter.markdown.slice(prefix.length) : chapter.markdown
+      }))}};
+      planet=await api('planets/'+planet.id+'/outline',{outline,revision:planet.outline?.revision},'PUT');
+    }
     showImportedOutline(result,filename);
-    localStorage.removeItem(storyProgressKey);
-    sessionStorage.removeItem(storyProgressKey);
-    if (storyGraph) {
-      saveStoryMap();
-    } else {
-      localStorage.removeItem(storyImportKey);
-      sessionStorage.removeItem(storyImportKey);
+    if (!planet) {
+      localStorage.removeItem(storyProgressKey);
+      sessionStorage.removeItem(storyProgressKey);
+      if (storyGraph) await saveStoryMap();
+      else {
+        localStorage.removeItem(storyImportKey);
+        sessionStorage.removeItem(storyImportKey);
+      }
     }
   } catch (error) {
     message('outline-status',error.message,true);
@@ -623,6 +667,7 @@ $('outline-file').onchange = async () => {
   const file = $('outline-file').files[0];
   $('outline-file').value = '';
   if (!file || busy || batchActive || !confirmOutlineSwitch()) return;
+  if (planet?.outline && !window.confirm('替换本星球的大纲和脑图？已有章节草稿会保留。')) return;
   if (file.size > 160 * 1024) {
     message('outline-status','大纲文件不能超过 160 KB。',true);
     return;
@@ -651,12 +696,20 @@ $('outline-text').oninput = () => {
   showOutlineLength();
   update();
 };
-$('clear-outline').onclick = () => {
+$('clear-outline').onclick = async () => {
+  if (planet?.outline) {
+    if (!window.confirm('移除本星球大纲和脑图？已有章节草稿会保留。')) return;
+    try {
+      planet=await api('planets/'+planet.id+'/outline',{outline:null,revision:planet.outline.revision},'PUT');
+    } catch(error) {message('outline-status',error.message,true);return;}
+  }
   imported = [];
-  localStorage.removeItem(storyImportKey);
-  localStorage.removeItem(storyProgressKey);
-  sessionStorage.removeItem(storyImportKey);
-  sessionStorage.removeItem(storyProgressKey);
+  if (!planet) {
+    localStorage.removeItem(storyImportKey);
+    localStorage.removeItem(storyProgressKey);
+    sessionStorage.removeItem(storyImportKey);
+    sessionStorage.removeItem(storyProgressKey);
+  }
   storyGraph = null;
   storyFocus = '';
   renderStoryMap();
@@ -740,7 +793,7 @@ function renderBatch(batch) {
       for (const [text,suffix] of [['编辑草稿',''],['配图','&view=art']]) {
         const link = document.createElement('a');
         link.className = 'back-link';
-        link.href = './?chapter=' + encodeURIComponent(row.draftId) + suffix;
+        link.href = workspaceLink('chapter=' + encodeURIComponent(row.draftId) + suffix);
         link.target = hosted ? '_self' : '_blank';
         link.rel = 'noopener';
         link.textContent = text;
@@ -761,7 +814,7 @@ function renderBatch(batch) {
   if (focusedLink) [...$('batch-list').querySelectorAll('a')].find(link => link.href === focusedLink)?.focus({preventScroll:true});
 }
 
-const batchSessionKey = 'starcat.chapterBatch.' + location.pathname;
+const batchSessionKey = 'starcat.chapterBatch.' + location.pathname + (planetId ? '.'+planetId : '');
 async function followBatch(job) {
   batchId = job.id;
   $('batch-panel').hidden = false;
@@ -784,7 +837,7 @@ async function generateBatch(selected) {
     const authorChoices = routes.length ? '\n\n以下选项以脑图的最新手动配置为准，请保留文案与积分。括号内是脑图里的跨节点目标，单节点草稿内请用合法的场景跳转或 @结算。\n'
       + routes.map(({label,score,to}) => `- ${label}｜${score}（${to}）`).join('\n') : '';
     return {
-      line:chapter.line, id:chapter.id, title:chapter.title, instruction:chapter.instruction,
+      line:chapter.line, id:chapter.id, title:chapter.title, instruction:chapter.instruction,nodeKey:chapter.nodeKey,
       markdown:(withPreface ? chapter.markdown.slice(prefix.length) : chapter.markdown)+authorChoices,
       withPreface
     };
@@ -794,7 +847,7 @@ async function generateBatch(selected) {
   message('batch-status','正在提交批量生成任务…');
   update();
   try {
-    const job = await api('chapter-generation/batch',{chapters,preface:outlinePreface,provider});
+    const job = await api('chapter-generation/batch',{chapters,preface:outlinePreface,provider,planetId:planet?.id});
     batchSources = new Map(selected.map(chapter => [chapter.line,chapter]));
     try {
       sessionStorage.setItem(batchSessionKey,JSON.stringify({
@@ -888,7 +941,7 @@ $('save-result').onclick = () => guarded(async () => {
   const markdown = $('result').value;
   const result = loaded
     ? await api('drafts/' + loaded.id, { markdown, revision:loaded.revision }, 'PUT')
-    : await api('drafts', { markdown });
+    : await api('drafts', { markdown,planetId:planet?.id,nodeKey:imported[outlineIndex]?.nodeKey });
   loaded = result;
   baseline = markdown;
   if (!existsBeforeSave && outlineIndex >= 0 && imported[outlineIndex].nodeKey) {
@@ -950,12 +1003,23 @@ try {
   const [session, chapters] = await Promise.all([api('session'),api('chapters')]);
   token = session.token;
   addStudioLogout(document.querySelector('.topbar'));
+  if (planetId) {
+    planet=await api('planets/'+encodeURIComponent(planetId));
+    $('studio-back').href=workspaceLink();
+    $('planet-context').hidden=false;
+    message('planet-context',planet.title);
+  }
   for (const chapter of chapters.planets) reservedIds.add(chapter.id);
-  for (const chapter of chapters.drafts) $('source').add(new Option(chapter.title + ' · ' + chapter.id, chapter.id));
+  for (const chapter of chapters.drafts) {
+    reservedIds.add(chapter.id);
+    if (!planet || planet.chapters.some(item=>item.id===chapter.id)) {
+      $('source').add(new Option(chapter.title + ' · ' + chapter.id, chapter.id));
+    }
+  }
   const params = new URLSearchParams(location.search);
-  const savedMap = localStorage.getItem(storyImportKey) || sessionStorage.getItem(storyImportKey);
+  const savedMap = planet ? planet.outline : JSON.parse(localStorage.getItem(storyImportKey) || sessionStorage.getItem(storyImportKey) || 'null');
   const selected = params.get('chapter');
-  if (chapters.drafts.some(chapter => chapter.id === selected)) {
+  if ([...$('source').options].some(option=>option.value===selected)) {
     $('mode').value = 'existing';
     $('source').value = selected;
     await switchSource(false);
@@ -964,19 +1028,20 @@ try {
     let restored = false;
     if (params.get('from') === 'workspace') {
       const pending = sessionStorage.getItem('starcat.pendingOutline');
-      if (pending && await importOutline(() => JSON.parse(pending))) {
+      if (pending && (!planet?.outline || window.confirm('替换本星球的大纲和脑图？已有章节草稿会保留。')) &&
+          await importOutline(() => JSON.parse(pending))) {
         sessionStorage.removeItem('starcat.pendingOutline');
         restored = true;
       }
     }
     if (!restored && savedMap) {
-      const {filename,result} = JSON.parse(savedMap);
+      const {filename,result} = structuredClone(savedMap);
       const prefix = result.preface ? result.preface+'\n\n' : '';
       for (const chapter of result.chapters) {
         if (chapter.includesPreface !== false) chapter.markdown = prefix+chapter.markdown;
       }
       showImportedOutline(result,filename);
-      const prior = new Map(JSON.parse(localStorage.getItem(storyProgressKey) || sessionStorage.getItem(storyProgressKey) || '[]').map(entry => [entry.nodeKey,entry]));
+      const prior = new Map((planet ? [] : JSON.parse(localStorage.getItem(storyProgressKey) || sessionStorage.getItem(storyProgressKey) || '[]')).map(entry => [entry.nodeKey,entry]));
       for (const node of imported) {
         const saved = prior.get(node.nodeKey);
         if (saved && chapters.drafts.some(draft => draft.id === saved.draftId)) {

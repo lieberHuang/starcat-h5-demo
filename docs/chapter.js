@@ -10,6 +10,26 @@ let port;
 let chapter;
 let score;
 let current;
+let planet;
+let chapterId;
+let planetScore=0;
+
+function choiceButton(text,action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'choice';
+  button.textContent = text.replaceAll('{cat_name}','米米');
+  button.onclick = action;
+  log.append(button);
+}
+
+function enterChapter(id) {
+  chapterId = id;
+  chapter = planet.chapters[id];
+  $('chapter-name').textContent = planet.title+' / '+chapter.title;
+  score = chapter.scoring.initial;
+  render(chapter.start);
+}
 
 function render(id) {
   const node = chapter.nodes[id];
@@ -50,11 +70,7 @@ function render(id) {
     log.append(line);
   }
   for (const choice of node.choices) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'choice';
-    button.textContent = choice.text.replaceAll('{cat_name}','米米');
-    button.addEventListener('click', () => {
+    choiceButton(choice.text, () => {
       score += choice.score;
       const next = choice.target === '__score_end'
         ? chapter.scoring.rules.find(rule => (rule.min === null || score >= rule.min) &&
@@ -63,12 +79,43 @@ function render(id) {
       render(next);
       log.focus({preventScroll:true});
     });
-    log.append(button);
+  }
+  if (ending && planet) {
+    const routes = planet.routes[chapterId] || [];
+    for (const route of routes) choiceButton(route.label,()=>{
+      planetScore += route.score || 0;
+      if (route.next) enterChapter(route.next);
+      else {
+        if (route.endings?.length) {
+          const ending=route.endings.find(item=>Number.isInteger(item.min) && Number.isInteger(item.max) &&
+            planetScore>=item.min && planetScore<=item.max);
+          if (ending) {finishPlanet(ending.title);return;}
+          status.textContent='星球结局';
+          log.replaceChildren();
+          for (const item of route.endings) choiceButton(item.title,()=>finishPlanet(item.title));
+          return;
+        }
+        finishPlanet(route.ending);
+      }
+      log.focus({preventScroll:true});
+    });
+    if (!routes.length) status.textContent='星球试玩结束';
   }
   log.scrollTop = 0;
 }
 
+function finishPlanet(ending) {
+  status.textContent='星球试玩结束';
+  $('scene-title').textContent=ending;
+  log.replaceChildren();
+  const title=document.createElement('h1');
+  title.className='result';
+  title.textContent=ending;
+  log.append(title);
+}
+
 function restart() {
+  if (planet) {planetScore=0;enterChapter(planet.start);return;}
   score = chapter.scoring.initial;
   render(chapter.start);
 }
@@ -85,9 +132,15 @@ if (openerWindow) {
     port.onmessage = ({data}) => {
       if (data?.type === 'chapter' && !chapter) {
         clearTimeout(timer);
-        chapter = data.chapter;
-        $('chapter-name').textContent = chapter.title;
-        document.title = chapter.title+' · STARCAT 试玩';
+        const payload=data.chapter;
+        if (payload.kind==='planet') {
+          planet=payload;
+          $('restart').textContent='重玩本星球';
+        } else {
+          chapter=payload;
+          $('chapter-name').textContent=chapter.title;
+        }
+        document.title=payload.title+' · STARCAT 试玩';
         $('restart').hidden = false;
         restart();
       } else if (data?.type === 'error') {

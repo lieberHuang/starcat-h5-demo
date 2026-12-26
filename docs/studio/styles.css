@@ -12,3 +12,10 @@
 .studio-login input{width:100%;padding:10px 12px;border:1px solid var(--line);background:#0b131f;color:var(--text);font:inherit}
 .studio-login button{justify-self:start}
 .studio-logout{padding:5px 9px;font-size:12px}
+
+.planet-list{display:grid;gap:5px;margin:12px 0 16px}
+.planet-list .chapter-item[aria-current="true"]{border-color:var(--gold);background:#252636}
+#planet-tools,#chapter-tools{margin:12px 0}
+#planet-tools .full,#chapter-tools .full{margin-top:6px}
+#planet-tools[hidden],#chapter-tools[hidden],#chapter-metrics[hidden],#chapter-editor[hidden],#chapter-actions[hidden]{display:none}
+.header-actions>div{flex-wrap:wrap;justify-content:flex-end}

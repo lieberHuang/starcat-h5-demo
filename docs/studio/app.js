@@ -1,7 +1,11 @@
 import {artDefaults,artFields,artPresets,imageSizes,imageQualities,writeArt,writeSceneImage} from './art.mjs';
 import {studioFetch,addStudioLogout,generationPage,setStudioImage} from './studio-connection.js';
+import {openPlaytest} from './open-playtest.js';
 const $ = id => document.getElementById(id);
 const state = { cloud:false, token:'',template:'',draft:null,list:{drafts:[],planets:[]},result:null,tab:'scene',scene:'',play:null,busy:false,validation:0,imageStatus:{configured:false,models:[],active:null},jobs:[],imageInputs:new Map() };
+let planets = [];
+let selectedPlanet = null;
+let showLegacy = false;
 const el = (tag, cls, text) => { const n=document.createElement(tag); if(cls)n.className=cls; if(text!==undefined)n.textContent=text; return n; };
 const button = (text, action, cls='') => { const b=el('button',cls,text); b.addEventListener('click',action); return b; };
 let toastTimer,previewTimer,imagePollTimer;
@@ -15,44 +19,8 @@ async function api(url,body,method='POST') {
   return result;
 }
 const dirty=()=>state.draft && $('editor').value!==state.draft.markdown;
-const playerUrl = new URL('https://lieberhuang.github.io/starcat-h5-demo/chapter.html');
 function openPublishedPlaytest(id,revision) {
-  const player = window.open(playerUrl.href,'_blank');
-  if (!player) {
-    toast('浏览器拦截了新标签页，请允许弹出窗口后重试。',true);
-    return;
-  }
-  const endpoint = './api/playtest/'+encodeURIComponent(id)+'/'+encodeURIComponent(revision);
-  const timer = setTimeout(() => {
-    window.removeEventListener('message',ready);
-    toast('试玩页未连接，请重新打开在线试玩。',true);
-  },20000);
-  async function ready(event) {
-    if (event.origin !== playerUrl.origin || event.source !== player || event.data?.type !== 'starcat-playtest-ready') return;
-    window.removeEventListener('message',ready);
-    clearTimeout(timer);
-    const channel = new MessageChannel();
-    player.postMessage({type:'starcat-playtest-connect'},playerUrl.origin,[channel.port2]);
-    try {
-      const chapter = await api(endpoint);
-      const images = new Set(Object.values(chapter.nodes).map(node => node.scene_image).filter(Boolean));
-      channel.port1.onmessage = async ({data}) => {
-        if (data?.type !== 'image' || !images.has(data.path)) return;
-        try {
-          const response = await studioFetch(endpoint+'/'+data.path);
-          if (!response.ok) throw new Error('Image unavailable');
-          channel.port1.postMessage({type:'image',path:data.path,blob:await response.blob()});
-        } catch {
-          channel.port1.postMessage({type:'image',path:data.path});
-        }
-      };
-      channel.port1.postMessage({type:'chapter',chapter});
-    } catch(error) {
-      channel.port1.postMessage({type:'error',message:error.message});
-      channel.port1.close();
-    }
-  }
-  window.addEventListener('message',ready);
+  openPlaytest('./api/playtest/'+encodeURIComponent(id)+'/'+encodeURIComponent(revision),toast);
 }
 function status() {
   $('save-status').textContent=dirty()?'● 编辑尚未保存':state.draft?(state.draft.publishedRevision===state.draft.revision?'已保存 · 与游戏发布版本一致':'已保存草稿 · 尚有内容未发布'):'请选择章节';
@@ -61,6 +29,10 @@ function status() {
   $('publish').disabled=!state.draft || state.busy || dirty() || !state.result?.ok;
   $('play-published').hidden=!state.draft?.publishedRevision;
   $('play-published').disabled=state.busy;
+  $('play-chapter').disabled=state.busy || dirty() || !state.result?.ok;
+  $('new-planet').disabled=state.busy || !state.token;
+  $('attach-chapter').disabled=state.busy || !availableChapters().length;
+  $('play-planet').disabled=state.busy || !selectedPlanet?.chapters.length;
   for(const id of ['new','import'])$(id).disabled=state.busy;
   $('editor').readOnly=!state.draft || state.busy;
   document.querySelectorAll('[data-reference-action], #preview select').forEach(control=>control.disabled=state.busy||control.dataset.referenceFull==='true');
@@ -85,11 +57,71 @@ function download(text,name) {
   const a=el('a'); a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 async function list() {
-  state.list=await api('./api/chapters'); renderList();
+  [state.list,planets]=await Promise.all([api('./api/chapters'),api('./api/planets')]);
+  if(selectedPlanet) selectedPlanet=planets.find(planet=>planet.id===selectedPlanet.id) || null;
+  renderList();
+}
+const planetParam = () => selectedPlanet ? 'planet='+encodeURIComponent(selectedPlanet.id) : '';
+function generationLink(query='') {
+  return generationPage+'?'+[planetParam(),query].filter(Boolean).join('&');
+}
+function availableChapters() {
+  const owned=new Set(planets.flatMap(planet=>planet.chapters.map(chapter=>chapter.id)));
+  return state.list.drafts.filter(draft=>!owned.has(draft.id));
+}
+function visibleChapters() {
+  if(showLegacy) return availableChapters();
+  return (selectedPlanet?.chapters || []).map(item=>state.list.drafts.find(draft=>draft.id===item.id)).filter(Boolean);
+}
+async function enterPlanet(id,chapterId) {
+  selectedPlanet=planets.find(planet=>planet.id===id) || null;
+  showLegacy=id==='legacy' && !selectedPlanet;
+  state.draft=null;
+  state.result=null;
+  state.validation++;
+  state.scene='';
+  state.play=null;
+  $('editor').value='';
+  const chapters=visibleChapters();
+  const chapter=chapters.find(item=>item.id===chapterId) || chapters[0];
+  if(chapter) await loadDraft(chapter.id);
+  else {
+    $('title').textContent=selectedPlanet?.title || (showLegacy?'未归档章节':'选择或创建星球');
+    $('subtitle').textContent=selectedPlanet?'导入 Markdown 大纲、生成章节，或把已有章节归档到这里。':'先从左侧创建星球，或选择已有内容。';
+    $('chapter-id').textContent=selectedPlanet?.id || '';
+    $('validation-status').textContent='';
+  }
+  const url=new URL(location.href);
+  if(selectedPlanet) url.searchParams.set('planet',selectedPlanet.id);
+  else if(showLegacy) url.searchParams.set('planet','legacy');
+  else url.searchParams.delete('planet');
+  if(chapter) url.searchParams.set('chapter',chapter.id);
+  else url.searchParams.delete('chapter');
+  history.replaceState(null,'',url);
+  renderList();
+  status();
 }
 function renderList() {
-  $('chapter-count').textContent=String(state.list.drafts.length).padStart(2,'0');
-  $('chapters').replaceChildren(...state.list.drafts.map(d=>{
+  const rows=[...planets,{id:'legacy',title:'未归档章节',chapters:availableChapters()}];
+  $('planet-list').replaceChildren(...rows.map(planet=>{
+    const open=()=>enterPlanet(planet.id);
+    const item=button('',()=>{
+      if(dirty())confirmAction('切换星球？','当前章节有未保存的编辑。',open,'放弃编辑并切换');
+      else guarded(open);
+    },'chapter-item');
+    item.setAttribute('aria-current',String(planet===selectedPlanet || planet.id==='legacy' && showLegacy));
+    item.append(el('strong','',planet.title),el('small','',planet.chapters.length+' 章'));
+    return item;
+  }));
+  $('planet-tools').hidden=!selectedPlanet;
+  $('chapter-tools').hidden=!selectedPlanet&&!showLegacy;
+  $('planet-outline').href=generationLink('import=outline');
+  $('chapter-list-label').textContent=selectedPlanet ? selectedPlanet.title+' · 章节' : '章节';
+  for(const id of ['chapter-actions','chapter-metrics','chapter-editor']) $(id).hidden=!state.draft;
+  $('generate-chapter').href=generationLink(state.draft?'chapter='+encodeURIComponent(state.draft.id):'');
+  const visible=visibleChapters();
+  $('chapter-count').textContent=String(planets.length).padStart(2,'0');
+  $('chapters').replaceChildren(...visible.map(d=>{
     const b=button('',()=>{
       const load=()=>loadDraft(d.id);
       if(dirty())confirmAction('离开当前章节？','当前编辑尚未保存。取消后可先保存草稿或导出 Markdown。',load,'放弃编辑并切换');
@@ -102,7 +134,15 @@ function renderList() {
     const n=el('div','existing-item'); n.append(el('span','',p.title),el('small','','独立维护')); return n;
   }));
 }
-async function loadDraft(id) { state.draft=await api('./api/drafts/'+id); $('editor').value=state.draft.markdown; state.scene=''; state.play=null;state.jobs=[];$('generate-chapter').href=generationPage+'?chapter='+encodeURIComponent(id);await refreshImages(); renderList(); await validate(); status(); }
+async function loadDraft(id) {
+  state.draft=await api('./api/drafts/'+id);
+  $('editor').value=state.draft.markdown;
+  state.scene='';state.play=null;state.jobs=[];
+  const url=new URL(location.href);
+  url.searchParams.set('chapter',id);
+  history.replaceState(null,'',url);
+  await refreshImages();renderList();await validate();status();
+}
 async function validate() {
   clearTimeout(previewTimer);
   const generation=++state.validation, markdown=$('editor').value;
@@ -285,11 +325,51 @@ function showNew() {
   const idLabel=el('label','','章节编号（创建后固定）'),id=el('input');id.placeholder='例如 moon_garden';id.pattern='[a-z][a-z0-9_]{0,47}';idLabel.append(id);
   const titleLabel=el('label','','章节名称'),title=el('input');title.placeholder='例如 月光花园';titleLabel.append(title);
   const err=el('p','error-text');
-  modal('一颗新的星球',[el('p','','从完整范例开始，替换每一幕的画面、对白和选择。草稿不会自动加入游戏。'),idLabel,titleLabel,err],[button('取消',()=>$('modal').close()),button('创建草稿',async()=>{
+  modal('新建章节',[el('p','','从完整范例开始，替换每一幕的画面、对白和选择。'),idLabel,titleLabel,err],[button('取消',()=>$('modal').close()),button('创建草稿',async()=>{
     if(!/^[a-z][a-z0-9_]{0,47}$/.test(id.value)||!title.value.trim()||/[\r\n]/.test(title.value)){err.textContent='请填写名称；编号以小写字母开头，只用小写字母、数字、下划线。';return;}
     const markdown=state.template.replace(/^# 章节：.+/m,'# 章节：'+title.value.trim()).replace(/^- 编号：.+/m,'- 编号：'+id.value);
-    try {const d=await api('./api/drafts',{markdown});$('modal').close();await list();await loadDraft(d.id);showArtSettings();toast('新章节已创建，先为这颗星球设定美术风格。');}catch(e){err.textContent=e.message;}
+    try {const d=await api('./api/drafts',{markdown,planetId:selectedPlanet?.id});$('modal').close();await list();await loadDraft(d.id);showArtSettings();toast('章节草稿已创建。');}catch(e){err.textContent=e.message;}
   },'primary')]);id.focus();
+}
+function newPlanet() {
+  const id=el('input'),title=el('input');
+  id.placeholder='例如 moon_garden';
+  title.placeholder='例如 月光花园';
+  title.maxLength=70;
+  const create=button('创建星球',async()=>{
+    create.disabled=true;
+    try {
+      const planet=await api('./api/planets',{id:id.value.trim(),title:title.value});
+      $('modal').close();
+      await list();
+      await enterPlanet(planet.id);
+    } catch(error) {problem.textContent=error.message;}
+    finally {create.disabled=false;}
+  },'primary');
+  const problem=el('p','error-text');
+  problem.setAttribute('role','status');
+  modal('创建星球',[field('星球名称',title),field('星球编号',id),problem],
+    [button('取消',()=>$('modal').close()),create]);
+  title.focus();
+}
+async function attachChapter() {
+  if(!selectedPlanet)return;
+  if(dirty()){toast('请先保存当前章节。',true);return;}
+  const planet=await api('./api/planets/'+selectedPlanet.id);
+  const chapters=availableChapters();
+  const chapter=selectOptions(chapters.map(d=>[d.id,d.title+' · '+d.id]),chapters[0]?.id,'待归档章节');
+  const used=new Set(planet.chapters.map(d=>d.nodeKey));
+  const node=selectOptions([['','按独立章节归档'],...(planet.outline?.result.chapters || [])
+    .filter(n=>!used.has(n.id)).map(n=>[n.id,n.code+' · '+n.title])],'','对应脑图节点');
+  modal('归档已有章节',[field('待归档章节',chapter),field('对应脑图节点',node)],[
+    button('取消',()=>$('modal').close()),button('归档',()=>guarded(async()=>{
+      await api('./api/planets/'+planet.id+'/chapters',{draftId:chapter.value,nodeKey:node.value});
+      $('modal').close();
+      await list();
+      await loadDraft(chapter.value);
+      toast('章节已归档。');
+    }),'primary')
+  ]);
 }
 function field(label,control){const wrapper=el('label','form-field',label);wrapper.append(control);return wrapper;}
 function selectOptions(options,value,label){
@@ -495,6 +575,15 @@ $('modal-close').onclick=()=>$('modal').close();
 $('ai-settings').onclick=showAISettings;
 $('art-settings').onclick=showArtSettings;
 $('new').onclick=newChapter;$('help').onclick=help;
+$('new-planet').onclick=()=>dirty()
+  ? confirmAction('创建新星球？','当前章节有未保存的编辑。',newPlanet,'继续创建')
+  : newPlanet();
+$('attach-chapter').onclick=()=>guarded(attachChapter);
+$('play-planet').onclick=()=>{
+  if(dirty()){toast('请先保存当前章节。',true);return;}
+  openPlaytest('./api/planets/'+encodeURIComponent(selectedPlanet.id)+'/playtest',toast);
+};
+$('play-chapter').onclick=()=>openPlaytest('./api/draft-playtest/'+encodeURIComponent(state.draft.id),toast);
 $('template').onclick=()=>download(state.template,'STARCAT_章节填写范例.md');
 $('export').onclick=()=>download($('editor').value,(state.draft?.id||'chapter')+'.md');
 $('save').onclick=()=>guarded(save);$('validate').onclick=()=>guarded(async()=>{await validate();setTab('check');});
@@ -514,12 +603,15 @@ $('file').addEventListener('change',async()=>{
     if(!id){
       sessionStorage.setItem('starcat.pendingOutline',JSON.stringify({markdown,filename:file.name}));
       leavingForOutline=true;
-      location.assign(generationPage+'?import=outline&from=workspace');
+      location.assign(generationLink('import=outline&from=workspace'));
       return;
     }
+    const owner=planets.find(planet=>planet.chapters.some(chapter=>chapter.id===id));
+    if(owner && owner.id!==selectedPlanet?.id) throw new Error('这个编号已属于「'+owner.title+'」，请在该星球中导入，或更换章节编号。');
     if(state.list.drafts.some(d=>d.id===id)){
+      if(selectedPlanet&&!owner) throw new Error('此章节尚未归档。可点击「归档已有章节」加入本星球，再导入修改稿。');
       await loadDraft(id);$('editor').value=markdown;state.play=null;await validate();status();toast('已导入同编号章节到编辑器；确认后点击保存草稿。');
-    }else{const d=await api('./api/drafts',{markdown});await list();await loadDraft(d.id);toast('Markdown 已导入为新草稿。');}
+    }else{const d=await api('./api/drafts',{markdown,planetId:selectedPlanet?.id});await list();await loadDraft(d.id);toast('Markdown 已导入为新草稿。');}
   };
   if(dirty())confirmAction('导入 Markdown？','当前编辑尚未保存。请先保存，或继续导入并放弃当前编辑。',perform,'继续导入');else guarded(perform);
 });
@@ -549,17 +641,16 @@ try {
   await refreshImages();
   await list();
   const params=new URLSearchParams(location.search);
-  if(state.list.drafts.length){
-    const requested=params.get('chapter');
-    await loadDraft(state.list.drafts.find(d=>d.id===requested)?.id||state.list.drafts[0].id);
+  const requested=params.get('chapter');
+  const owner=planets.find(planet=>planet.chapters.some(chapter=>chapter.id===requested));
+  const initial=owner?.id || params.get('planet') || (requested?'legacy':'');
+  await enterPlanet(initial,requested);
+  if(state.draft){
     if(params.get('view')==='art'){
       const studio=$('preview').querySelector('.image-studio');
       studio?.querySelector('button')?.focus({preventScroll:true});
       studio?.scrollIntoView({block:'start'});
     }
-  }else{
-    $('title').textContent='写下你的第一段故事';
-    $('validation-status').textContent='新建章节或导入 Markdown 即可开始。';
   }
   status();
 }

@@ -12,12 +12,13 @@
 <body>
   <header class="topbar generation-topbar">
     <a class="brand" href="./">STARCAT</a>
-    <a class="back-link" href="./">返回章节工作台</a>
+    <a class="back-link" id="studio-back" href="./">返回章节工作台</a>
   </header>
   <main class="generation-page">
     <header class="generation-heading">
       <div>
         <h1>章节生成</h1>
+        <p id="planet-context" hidden></p>
         <p>用本地 Gemma 4 或 DeepSeek 根据大纲起草章节，也可从现有章节开始改稿。</p>
       </div>
       <div class="model-connection">
@@ -70,6 +71,7 @@
               <button id="story-edit-routes" type="button" hidden>编辑跳转</button>
               <a id="story-edit" class="back-link" target="_blank" rel="noopener" hidden>编辑草稿</a>
               <a id="story-art" class="back-link" target="_blank" rel="noopener" hidden>配图</a>
+              <button id="story-play" type="button" hidden>试玩本章 ↗</button>
             </div>
             <pre id="story-preview" class="story-preview" aria-label="原稿预览"></pre>
           </aside>

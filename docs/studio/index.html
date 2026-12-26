@@ -12,13 +12,21 @@
 <div class="workspace">
   <aside class="sidebar">
     <div class="sidebar-intro"><span class="eyebrow">YOUR UNIVERSE</span><h1>故事星图<span id="chapter-count">00</span></h1><p>每一颗星球，一段独立的相遇。</p></div>
-    <button class="primary full" id="new">＋ 新建章节</button>
-    <a id="generate-chapter" class="generator-link" href="./generate.html">用 Gemma 4 生成章节</a>
-    <a class="generator-link" href="./generate.html?import=outline">导入故事大纲</a>
-    <div class="sidebar-tools"><button id="import">导入 .md</button><button id="template">下载范例</button></div>
+    <button class="primary full" id="new-planet" disabled>＋ 创建星球</button>
+    <nav id="planet-list" class="planet-list" aria-label="星球列表"></nav>
+    <div id="planet-tools" hidden>
+      <a id="planet-outline" class="generator-link" href="./generate.html?import=outline">导入大纲与编辑分支</a>
+      <button id="play-planet" class="full" type="button">试玩整颗星球 ↗</button>
+      <button id="attach-chapter" class="full" type="button">归档已有章节</button>
+    </div>
+    <div id="chapter-tools" hidden>
+      <button class="full" id="new">＋ 新建章节</button>
+      <a id="generate-chapter" class="generator-link" href="./generate.html">生成章节</a>
+      <div class="sidebar-tools"><button id="import">导入 .md</button><button id="template">下载范例</button></div>
+    </div>
     <input id="file" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden>
     <input id="reference-file" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple hidden>
-    <div class="section-label">我的章节 <span>草稿 / 已发布</span></div>
+    <div class="section-label" id="chapter-list-label">章节</div>
     <nav id="chapters" aria-label="章节列表"></nav>
     <div class="section-label existing-label">已有游戏内容</div><div id="existing"></div>
     <div class="sidebar-bottom"><span class="pixel-star">✦</span><strong>写作 → 试跑 → 发布</strong><p>发布后，重新运行 Godot<br>从星图进入你的新章节。</p><button id="help">查看填写规则 ↗</button></div>
@@ -26,15 +34,15 @@
   <main>
     <section class="chapter-header">
       <div><div class="eyebrow" id="chapter-id">CHAPTER / —</div><h2 id="title">正在连接章节工作台…</h2><p id="subtitle">Markdown 是故事的原稿，选择让故事走向不同的结局。</p></div>
-      <div class="header-actions"><span class="save-status" id="save-status" role="status">载入中</span><div><button id="art-settings">章节美术</button><button id="export">导出 MD</button><button id="save">保存草稿</button><button id="play-published" type="button" hidden>在线试玩 ↗</button><button id="publish" class="primary">发布到 Godot ↗</button></div></div>
+      <div class="header-actions" id="chapter-actions" hidden><span class="save-status" id="save-status" role="status">载入中</span><div><button id="art-settings">章节美术</button><button id="export">导出 MD</button><button id="save">保存草稿</button><button id="play-chapter" type="button">试玩本章 ↗</button><button id="play-published" type="button" hidden>试玩已发布版 ↗</button><button id="publish" class="primary">发布到 Godot ↗</button></div></div>
     </section>
-    <section class="metrics" aria-label="章节概览">
+    <section class="metrics" id="chapter-metrics" aria-label="章节概览" hidden>
       <div><span>叙事场景</span><strong id="scene-count">—</strong><small>幕</small></div>
       <div><span>分支选项</span><strong id="choice-count">—</strong><small>个</small></div>
       <div><span>章节结局</span><strong id="ending-count">—</strong><small>种</small></div>
       <div class="score-metric"><span>积分规则</span><strong id="initial-score">0</strong><small>起始 · 每章独立核算</small></div>
     </section>
-    <div class="editor-layout">
+    <div class="editor-layout" id="chapter-editor" hidden>
       <section class="editor-panel">
         <div class="panel-bar"><div><span class="square"></span><strong>故事原稿</strong><span class="dim">MARKDOWN</span></div><button id="validate">检查全文 ↻</button></div>
         <div class="editor-hint">用 <code>## 场景</code> 划分每一幕，用 <code>@结算</code> 交给积分决定结局。</div>
