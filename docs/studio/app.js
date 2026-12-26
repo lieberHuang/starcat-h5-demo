@@ -31,7 +31,7 @@ function status() {
   $('play-published').disabled=state.busy;
   $('play-chapter').disabled=state.busy || dirty() || !state.result?.ok;
   $('new-planet').disabled=state.busy || !state.token;
-  $('attach-chapter').disabled=state.busy || !availableChapters().length;
+  $('attach-chapter').disabled=state.busy || !(availableChapters().length || selectedPlanet?.hasOutline && selectedPlanet.chapters.length);
   $('play-planet').disabled=state.busy || !selectedPlanet?.chapters.length;
   for(const id of ['new','import'])$(id).disabled=state.busy;
   $('editor').readOnly=!state.draft || state.busy;
@@ -115,6 +115,8 @@ function renderList() {
   }));
   $('planet-tools').hidden=!selectedPlanet;
   $('chapter-tools').hidden=!selectedPlanet&&!showLegacy;
+  $('legacy-outline').hidden=!showLegacy;
+  $('legacy-outline').href=generationPage+'?import=outline';
   $('planet-outline').href=generationLink('import=outline');
   $('chapter-list-label').textContent=selectedPlanet ? selectedPlanet.title+' · 章节' : '章节';
   for(const id of ['chapter-actions','chapter-metrics','chapter-editor']) $(id).hidden=!state.draft;
@@ -356,11 +358,19 @@ async function attachChapter() {
   if(!selectedPlanet)return;
   if(dirty()){toast('请先保存当前章节。',true);return;}
   const planet=await api('./api/planets/'+selectedPlanet.id);
-  const chapters=availableChapters();
+  const chapters=[...availableChapters(),...visibleChapters()];
   const chapter=selectOptions(chapters.map(d=>[d.id,d.title+' · '+d.id]),chapters[0]?.id,'待归档章节');
-  const used=new Set(planet.chapters.map(d=>d.nodeKey));
-  const node=selectOptions([['','按独立章节归档'],...(planet.outline?.result.chapters || [])
-    .filter(n=>!used.has(n.id)).map(n=>[n.id,n.code+' · '+n.title])],'','对应脑图节点');
+  const node=selectOptions([],'','对应脑图节点');
+  function showTargets(){
+    const current=planet.chapters.find(d=>d.id===chapter.value)?.nodeKey || '';
+    const used=new Set(planet.chapters.filter(d=>d.id!==chapter.value).map(d=>d.nodeKey));
+    const options=[['','按独立章节归档'],...(planet.outline?.result.chapters || [])
+      .filter(n=>!used.has(n.id)).map(n=>[n.id,n.code+' · '+n.title])];
+    node.replaceChildren(...options.map(([id,label])=>new Option(label,id)));
+    node.value=current;
+  }
+  chapter.onchange=showTargets;
+  showTargets();
   modal('归档已有章节',[field('待归档章节',chapter),field('对应脑图节点',node)],[
     button('取消',()=>$('modal').close()),button('归档',()=>guarded(async()=>{
       await api('./api/planets/'+planet.id+'/chapters',{draftId:chapter.value,nodeKey:node.value});

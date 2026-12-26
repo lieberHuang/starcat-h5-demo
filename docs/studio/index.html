@@ -22,6 +22,7 @@
     <div id="chapter-tools" hidden>
       <button class="full" id="new">＋ 新建章节</button>
       <a id="generate-chapter" class="generator-link" href="./generate.html">生成章节</a>
+      <a id="legacy-outline" class="generator-link" href="./generate.html?import=outline" hidden>打开未归档大纲</a>
       <div class="sidebar-tools"><button id="import">导入 .md</button><button id="template">下载范例</button></div>
     </div>
     <input id="file" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden>
@@ -29,7 +30,7 @@
     <div class="section-label" id="chapter-list-label">章节</div>
     <nav id="chapters" aria-label="章节列表"></nav>
     <div class="section-label existing-label">已有游戏内容</div><div id="existing"></div>
-    <div class="sidebar-bottom"><span class="pixel-star">✦</span><strong>写作 → 试跑 → 发布</strong><p>发布后，重新运行 Godot<br>从星图进入你的新章节。</p><button id="help">查看填写规则 ↗</button></div>
+    <div class="sidebar-bottom"><button id="help">查看填写规则 ↗</button></div>
   </aside>
   <main>
     <section class="chapter-header">
