@@ -52,5 +52,6 @@ export function replaceStoryRoutes(graph, changes) {
   }
   const terminals = graph.terminals.slice();
   if (edges.some(edge => edge.to === settlement.id) && !terminals.some(node => node.id === settlement.id)) terminals.push(settlement);
-  return {...graph,edges,terminals};
+  const importIssues=graph.importIssues?.filter(issue=>!changes.has(issue.nodeId));
+  return {...graph,edges,terminals,...(importIssues ? {importIssues} : {})};
 }

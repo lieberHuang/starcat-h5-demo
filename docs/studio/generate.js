@@ -40,6 +40,7 @@ const storyProgressKey = storyImportKey + '.progress';
 const reservedIds = new Set();
 const planetId = new URLSearchParams(location.search).get('planet') || '';
 let planet;
+let linkReport;
 const workspaceLink = (query='') => './?'+[planetId && 'planet='+encodeURIComponent(planetId),query].filter(Boolean).join('&');
 
 async function api(route, body, method = 'POST') {
@@ -57,6 +58,25 @@ async function api(route, body, method = 'POST') {
 function message(id, text, error = false) {
   $(id).textContent = text;
   $(id).classList.toggle('has-error', error);
+}
+
+function showLinkCheck(report) {
+  linkReport=report;
+  const visible=Boolean(report?.nodes.length || report?.issues.length);
+  $('link-check').hidden=!visible;
+  if(!visible) return;
+  const issues=report.issues;
+  const names=new Map(report.nodes.map(node=>[node.id,node.code+' · '+node.title]));
+  $('link-summary').textContent=issues.length ? '章节关联校验 · '+issues.length+' 条提醒' : '章节关联校验通过';
+  $('link-issues').replaceChildren(...issues.map(issue=>{
+    const row=document.createElement('li');
+    row.textContent=[names.get(issue.nodeId),issue.line?'第 '+issue.line+' 行':'',issue.message].filter(Boolean).join(' · ');
+    return row;
+  }));
+}
+
+async function refreshLinkCheck() {
+  if(planet) showLinkCheck(await api('planets/'+planet.id+'/links'));
 }
 
 function update() {
@@ -370,12 +390,15 @@ function refreshStoryMap() {
   if (!entry) return;
   message('story-title',[entry.code,entry.title].filter(Boolean).join(' · '));
   message('story-meta', entry.nodeKey ? `${entry.id} · ${entry.manual ? '手动新增' : '原文第 '+entry.line+' 行'}` : entry.kind === 'ending' ? '结局' : '按积分匹配结局');
+  const relation=linkReport?.nodes.find(item=>item.id===storyFocus);
+  if(relation?.chapterId) $('story-meta').append(' · 草稿 '+relation.chapterId);
   const next = storyGraph.edges.filter(edge => edge.from === storyFocus).map(edge => {
     const target = nodes.get(edge.to);
     const score = Number.isInteger(edge.score) ? ` · ${edge.score > 0 ? '+' : ''}${edge.score} 分` : '';
     return [target?.code,target?.title,edge.label && `（${edge.label}${score}）`].filter(Boolean).join(' ');
   });
-  message('story-next',next.length ? '后续 · '+next.join(' / ') : '');
+  const previous=relation?.previous.map(item=>item.code+' '+item.title) || [];
+  message('story-next',[previous.length?'上游 · '+[...new Set(previous)].join(' / '):'',next.length?'后续 · '+next.join(' / '):''].filter(Boolean).join(' ｜ '));
   for (const [id,suffix] of [['story-edit',''],['story-art','&view=art']]) {
     $(id).hidden = !entry.draftId;
     if (entry.draftId) $(id).href = workspaceLink('chapter='+encodeURIComponent(entry.draftId)+suffix);
@@ -427,6 +450,7 @@ async function saveStoryMap() {
     supplement:planet?.outline?.result.supplement,graph:storyGraph};
   if (planet) {
     planet=await api('planets/'+planet.id+'/outline',{outline:{filename:storyFilename,result},revision:planet.outline?.revision},'PUT');
+    showLinkCheck(planet.links);
     return true;
   }
   try {
@@ -652,7 +676,9 @@ async function importOutline(readOutline) {
         markdown:prefix && chapter.markdown.startsWith(prefix) ? chapter.markdown.slice(prefix.length) : chapter.markdown
       }))}};
       planet=await api('planets/'+planet.id+'/outline',{outline,revision:planet.outline?.revision},'PUT');
+      showLinkCheck(planet.links);
     }
+    else showLinkCheck(result.graph ? {nodes:[],issues:result.graph.importIssues || []} : null);
     showImportedOutline(result,filename);
     if (!planet) {
       localStorage.removeItem(storyProgressKey);
@@ -712,9 +738,11 @@ $('clear-outline').onclick = async () => {
     if (!window.confirm('移除本星球大纲和脑图？已有章节草稿会保留。')) return;
     try {
       planet=await api('planets/'+planet.id+'/outline',{outline:null,revision:planet.outline.revision},'PUT');
+      showLinkCheck(planet.links);
     } catch(error) {message('outline-status',error.message,true);return;}
   }
   imported = [];
+  showLinkCheck(null);
   if (!planet) {
     localStorage.removeItem(storyImportKey);
     localStorage.removeItem(storyProgressKey);
@@ -735,7 +763,7 @@ $('clear-outline').onclick = async () => {
 
 async function validate() {
   const expectedId=targetId() || '';
-  const result = await api('preview', {markdown:$('result').value,expectedId});
+  const result = await api('preview', {markdown:$('result').value,expectedId,planetId:planet?.id,nodeKey:imported[outlineIndex]?.nodeKey});
   if(!expectedId){
     result.ok=false;
     result.errors.push({line:1,message:'请先在左侧填写章节编号。'});
@@ -837,6 +865,8 @@ async function followBatch(job) {
   });
   renderBatch(final);
   batchId = '';
+  await refreshLinkCheck();
+  if(storyGraph) refreshStoryMap();
 }
 
 async function generateBatch(selected) {
@@ -951,7 +981,7 @@ $('repair-result').onclick = () => guarded(async () => {
   const markdown=$('result').value;
   const expectedId=targetId() || '';
   message('job-status','DeepSeek 正在检查原稿并生成修复建议…');
-  const result=await api('chapter-repair',{markdown,expectedId});
+  const result=await api('chapter-repair',{markdown,expectedId,planetId:planet?.id,nodeKey:imported[outlineIndex]?.nodeKey});
   message('job-status','修复建议已返回。');
   reviewRepair(result,()=>guarded(async()=>{
     if ($('result').value !== markdown || (targetId() || '') !== expectedId) throw new Error('原稿已更新，请重新校验并生成建议。');
@@ -985,6 +1015,8 @@ $('save-result').onclick = () => guarded(async () => {
   $('source').value = selectDraft = result.id;
   message('source-status','当前草稿已载入右侧编辑区。');
   message('job-status','草稿已保存。可以打开 AI 画室为各幕制作图片。');
+  await refreshLinkCheck();
+  if(storyGraph) refreshStoryMap();
   update();
 });
 
@@ -1035,6 +1067,7 @@ try {
   addStudioLogout(document.querySelector('.topbar'));
   if (planetId) {
     planet=await api('planets/'+encodeURIComponent(planetId));
+    await refreshLinkCheck();
     $('studio-back').href=workspaceLink();
     $('planet-context').hidden=false;
     message('planet-context',planet.title);
@@ -1070,6 +1103,7 @@ try {
     }
     if (!restored && savedMap) {
       const {filename,result} = structuredClone(savedMap);
+      if(!planet) showLinkCheck(result.graph ? {nodes:[],issues:result.graph.importIssues || []} : null);
       const prefix = result.preface ? result.preface+'\n\n' : '';
       for (const chapter of result.chapters) {
         if (chapter.includesPreface !== false) chapter.markdown = prefix+chapter.markdown;

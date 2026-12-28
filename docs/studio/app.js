@@ -156,7 +156,7 @@ async function validate() {
   clearTimeout(previewTimer);
   const generation=++state.validation, markdown=$('editor').value;
   if(!state.draft)return;
-  const result=await api('./api/preview',{markdown,expectedId:state.draft.id});
+  const result=await api('./api/preview',{markdown,expectedId:state.draft.id,planetId:selectedPlanet?.id});
   if(generation!==state.validation || markdown!==$('editor').value)return;
   state.result=result;
   const d=result.document;
@@ -336,7 +336,7 @@ async function repairCurrentChapter() {
   const markdown=$('editor').value;
   const expectedId=state.draft.id;
   toast('DeepSeek 正在检查原稿并生成修复建议…');
-  const result=await api('./api/chapter-repair',{markdown,expectedId});
+  const result=await api('./api/chapter-repair',{markdown,expectedId,planetId:selectedPlanet?.id});
   reviewRepair(result,()=>guarded(async()=>{
     if(state.draft?.id!==expectedId || $('editor').value!==markdown) throw new Error('原稿已更新，请重新校验并生成建议。');
     $('editor').value=result.markdown;

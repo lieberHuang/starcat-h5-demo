@@ -87,3 +87,6 @@
   .story-detail{border-left:0;border-top:1px solid var(--line)}
   .story-rank{gap:12px}
 }
+.link-check{margin:8px 0 14px;padding:8px 12px;border:1px solid var(--line)}
+.link-check summary{font-size:12px;color:var(--mint);cursor:pointer}
+.link-check ul{overflow-wrap:anywhere}
